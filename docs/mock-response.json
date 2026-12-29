@@ -1,0 +1,1010 @@
+{
+  "original_request_text": "We need an online storefront for our handmade ceramics shop so customers can browse products, filter by category, and pay with Stripe checkout.\nWe also need an internal web dashboard where our team can update stock levels and view monthly sales totals.\nIt must look clean and modern, and feel fast on mobile.\nTarget launch is in 3 weeks before our holiday sale, though we can take 8 weeks if the checkout needs extra work.\nBudget is roughly around $8k maybe flexible for the right partner.\nPlease include everything we need for SEO and marketing too.\nWe will provide product photos later next week, and our cousin might handle hosting.",
+  "project_types": [
+    "E-Commerce Web App",
+    "Internal Admin Dashboard"
+  ],
+  "is_hybrid": true,
+  "components": [
+    {
+      "id": "COMP-01",
+      "name": "E-Commerce Web App",
+      "confidence": 0.96,
+      "evidence": [
+        {
+          "quote": "an online storefront for our handmade ceramics shop so customers can browse products, filter by category, and pay with Stripe checkout.",
+          "start_char": 8,
+          "end_char": 143,
+          "line_number": 1
+        }
+      ]
+    },
+    {
+      "id": "COMP-02",
+      "name": "Internal Admin Dashboard",
+      "confidence": 0.92,
+      "evidence": [
+        {
+          "quote": "an internal web dashboard where our team can update stock levels and view monthly sales totals.",
+          "start_char": 157,
+          "end_char": 252,
+          "line_number": 2
+        }
+      ]
+    }
+  ],
+  "applicable_dimensions": [
+    {
+      "key": "objectives",
+      "label": "Objectives",
+      "required": true,
+      "reason": "Core business outcome required for all projects."
+    },
+    {
+      "key": "scope",
+      "label": "Scope",
+      "required": true,
+      "reason": "Defines boundaries across storefront and admin dashboard."
+    },
+    {
+      "key": "features",
+      "label": "Features",
+      "required": true,
+      "reason": "Functional requirements for hybrid e-commerce and admin scope."
+    },
+    {
+      "key": "constraints",
+      "label": "Constraints",
+      "required": true,
+      "reason": "Technical, performance, and platform limits."
+    },
+    {
+      "key": "budget",
+      "label": "Budget",
+      "required": true,
+      "reason": "Financial ceiling and payment structure."
+    },
+    {
+      "key": "timeline",
+      "label": "Timeline",
+      "required": true,
+      "reason": "Launch milestone and schedule constraints."
+    },
+    {
+      "key": "responsibilities",
+      "label": "Responsibilities",
+      "required": true,
+      "reason": "Clarifies client vs. team ownership."
+    },
+    {
+      "key": "dependencies",
+      "label": "Dependencies",
+      "required": true,
+      "reason": "External assets, accounts, and hosting handoffs."
+    },
+    {
+      "key": "acceptance_criteria",
+      "label": "Acceptance Criteria",
+      "required": true,
+      "reason": "Objective sign-off standards for checkout and inventory."
+    },
+    {
+      "key": "exclusions",
+      "label": "Exclusions",
+      "required": true,
+      "reason": "Prevents scope creep on marketing/SEO and unrequested features."
+    },
+    {
+      "key": "revision_limits",
+      "label": "Revision Limits",
+      "required": true,
+      "reason": "Caps design/build feedback cycles."
+    },
+    {
+      "key": "written_scope_confirmation",
+      "label": "Written Scope Confirmation",
+      "required": true,
+      "reason": "Formal sign-off before execution begins."
+    }
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "category": "objectives",
+      "description": "Launch an online storefront for handmade ceramics enabling browsing, category filtering, and Stripe checkout.",
+      "status": "Confirmed",
+      "evidence": [
+        {
+          "quote": "an online storefront for our handmade ceramics shop so customers can browse products, filter by category, and pay with Stripe checkout.",
+          "start_char": 8,
+          "end_char": 143,
+          "line_number": 1
+        }
+      ],
+      "verification": {
+        "quote_matched_exactly": true,
+        "semantic_verified": true,
+        "flagged_reason": null,
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": null,
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-002",
+      "category": "features",
+      "description": "Build an internal web dashboard for updating stock levels and viewing monthly sales totals.",
+      "status": "Confirmed",
+      "evidence": [
+        {
+          "quote": "an internal web dashboard where our team can update stock levels and view monthly sales totals.",
+          "start_char": 157,
+          "end_char": 252,
+          "line_number": 2
+        }
+      ],
+      "verification": {
+        "quote_matched_exactly": true,
+        "semantic_verified": true,
+        "flagged_reason": null,
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": null,
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-003",
+      "category": "constraints",
+      "description": "Design must be clean/modern and feel fast on mobile, but no numeric performance or design benchmarks are given.",
+      "status": "Unclear",
+      "evidence": [
+        {
+          "quote": "It must look clean and modern, and feel fast on mobile.",
+          "start_char": 253,
+          "end_char": 308,
+          "line_number": 3
+        }
+      ],
+      "verification": {
+        "quote_matched_exactly": true,
+        "semantic_verified": true,
+        "flagged_reason": "Subjective terms (clean, modern, fast) lack measurable criteria.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Define target mobile performance metrics (e.g., Core Web Vitals) and visual references.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-004",
+      "category": "timeline",
+      "description": "Conflicting target schedule: 3-week holiday launch versus 8-week extended timeline for checkout work.",
+      "status": "Unclear",
+      "evidence": [
+        {
+          "quote": "Target launch is in 3 weeks before our holiday sale",
+          "start_char": 309,
+          "end_char": 360,
+          "line_number": 4
+        },
+        {
+          "quote": "though we can take 8 weeks if the checkout needs extra work.",
+          "start_char": 362,
+          "end_char": 422,
+          "line_number": 4
+        }
+      ],
+      "verification": {
+        "quote_matched_exactly": true,
+        "semantic_verified": true,
+        "flagged_reason": "Mutually conflicting target durations detected.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Confirm the firm launch deadline and whether phased release (storefront first, dashboard second) is acceptable.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-005",
+      "category": "budget",
+      "description": "Approximate budget of $8k described as flexible, without a hard cap or currency/tax clarity.",
+      "status": "Unclear",
+      "evidence": [
+        {
+          "quote": "Budget is roughly around $8k maybe flexible for the right partner.",
+          "start_char": 423,
+          "end_char": 489,
+          "line_number": 5
+        }
+      ],
+      "verification": {
+        "quote_matched_exactly": true,
+        "semantic_verified": false,
+        "flagged_reason": "Range and flexibility require confirmation; exact quote match does not confirm approval.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Confirm hard budget cap, currency (USD/other), and whether third-party fees (Stripe, hosting) are excluded.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-006",
+      "category": "scope",
+      "description": "Open-ended request for everything needed for SEO and marketing without enumerated deliverables.",
+      "status": "Unclear",
+      "evidence": [
+        {
+          "quote": "Please include everything we need for SEO and marketing too.",
+          "start_char": 490,
+          "end_char": 550,
+          "line_number": 6
+        }
+      ],
+      "verification": {
+        "quote_matched_exactly": true,
+        "semantic_verified": false,
+        "flagged_reason": "Unbounded phrase could imply copywriting, ads, email automation, or technical SEO.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Specify exact SEO/marketing deliverables (e.g., meta tags/sitemap only vs. paid ads or content writing).",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-007",
+      "category": "dependencies",
+      "description": "Product photos promised next week and hosting ownership tentatively assigned to client cousin.",
+      "status": "Unclear",
+      "evidence": [
+        {
+          "quote": "We will provide product photos later next week, and our cousin might handle hosting.",
+          "start_char": 551,
+          "end_char": 635,
+          "line_number": 7
+        }
+      ],
+      "verification": {
+        "quote_matched_exactly": true,
+        "semantic_verified": true,
+        "flagged_reason": "No confirmed photo delivery date or hosting owner commitment.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Confirm final asset delivery date, format, and named technical contact for hosting and domain DNS.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-008",
+      "category": "responsibilities",
+      "description": "No formal division of responsibilities for copywriting, QA, Stripe account setup, and admin onboarding.",
+      "status": "Missing",
+      "evidence": [],
+      "verification": {
+        "quote_matched_exactly": false,
+        "semantic_verified": false,
+        "flagged_reason": "No source statement defines ownership matrix.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Agree who owns product copy, Stripe merchant setup, tax configuration, and post-launch support.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-009",
+      "category": "acceptance_criteria",
+      "description": "No measurable acceptance criteria for checkout, inventory updates, or dashboard reporting.",
+      "status": "Missing",
+      "evidence": [],
+      "verification": {
+        "quote_matched_exactly": false,
+        "semantic_verified": false,
+        "flagged_reason": "Missing from client request.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Define pass/fail criteria for end-to-end checkout test, refund handling, and stock sync.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-010",
+      "category": "exclusions",
+      "description": "No explicit out-of-scope list stated in the original client request.",
+      "status": "Missing",
+      "evidence": [],
+      "verification": {
+        "quote_matched_exactly": false,
+        "semantic_verified": false,
+        "flagged_reason": "Missing from client request.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Confirm exclusions such as paid ad campaigns, ongoing content creation, and native mobile apps.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-011",
+      "category": "revision_limits",
+      "description": "No limit defined for design or implementation revision rounds.",
+      "status": "Missing",
+      "evidence": [],
+      "verification": {
+        "quote_matched_exactly": false,
+        "semantic_verified": false,
+        "flagged_reason": "Missing from client request.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Agree on maximum included revision rounds and change-request process.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "REQ-012",
+      "category": "written_scope_confirmation",
+      "description": "No written scope confirmation or sign-off workflow specified.",
+      "status": "Missing",
+      "evidence": [],
+      "verification": {
+        "quote_matched_exactly": false,
+        "semantic_verified": false,
+        "flagged_reason": "Missing from client request.",
+        "note": "Exact quotation matching checks string presence only and does not prove semantic correctness."
+      },
+      "clarification_needed": "Obtain written approval from the authorized client signatory before kickoff.",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    }
+  ],
+  "contradictions": [
+    {
+      "id": "CON-001",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-004"
+      ],
+      "description": "Client requests a 3-week holiday launch while simultaneously allowing 8 weeks if checkout requires extra work.",
+      "severity": "Critical",
+      "evidence": [
+        {
+          "quote": "Target launch is in 3 weeks before our holiday sale",
+          "start_char": 309,
+          "end_char": 360,
+          "line_number": 4
+        },
+        {
+          "quote": "though we can take 8 weeks if the checkout needs extra work.",
+          "start_char": 362,
+          "end_char": 422,
+          "line_number": 4
+        }
+      ],
+      "verified": true,
+      "resolution_status": "Needs Client Review"
+    }
+  ],
+  "readiness": {
+    "score": 33.3,
+    "level": "Not Ready",
+    "basis": "Requirement completeness across applicable dimensions (Confirmed=1.0, Unclear=0.4, Missing=0.0)",
+    "breakdown": [
+      {
+        "dimension": "objectives",
+        "label": "Objectives",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 1,
+        "unclear_count": 0,
+        "missing_count": 0,
+        "score": 100.0
+      },
+      {
+        "dimension": "features",
+        "label": "Features",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 1,
+        "unclear_count": 0,
+        "missing_count": 0,
+        "score": 100.0
+      },
+      {
+        "dimension": "scope",
+        "label": "Scope",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 1,
+        "missing_count": 0,
+        "score": 40.0
+      },
+      {
+        "dimension": "constraints",
+        "label": "Constraints",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 1,
+        "missing_count": 0,
+        "score": 40.0
+      },
+      {
+        "dimension": "budget",
+        "label": "Budget",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 1,
+        "missing_count": 0,
+        "score": 40.0
+      },
+      {
+        "dimension": "timeline",
+        "label": "Timeline",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 1,
+        "missing_count": 0,
+        "score": 40.0
+      },
+      {
+        "dimension": "dependencies",
+        "label": "Dependencies",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 1,
+        "missing_count": 0,
+        "score": 40.0
+      },
+      {
+        "dimension": "responsibilities",
+        "label": "Responsibilities",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 0,
+        "missing_count": 1,
+        "score": 0.0
+      },
+      {
+        "dimension": "acceptance_criteria",
+        "label": "Acceptance Criteria",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 0,
+        "missing_count": 1,
+        "score": 0.0
+      },
+      {
+        "dimension": "exclusions",
+        "label": "Exclusions",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 0,
+        "missing_count": 1,
+        "score": 0.0
+      },
+      {
+        "dimension": "revision_limits",
+        "label": "Revision Limits",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 0,
+        "missing_count": 1,
+        "score": 0.0
+      },
+      {
+        "dimension": "written_scope_confirmation",
+        "label": "Written Scope Confirmation",
+        "weight": 1.0,
+        "applicable": true,
+        "confirmed_count": 0,
+        "unclear_count": 0,
+        "missing_count": 1,
+        "score": 0.0
+      }
+    ]
+  },
+  "critical_blockers": [
+    {
+      "id": "BLK-001",
+      "requirement_id": "REQ-004",
+      "category": "timeline",
+      "description": "Conflicting 3-week vs. 8-week launch window prevents realistic sprint planning.",
+      "impact": "Cannot commit to holiday launch or resource allocation."
+    },
+    {
+      "id": "BLK-002",
+      "requirement_id": "REQ-006",
+      "category": "scope",
+      "description": "Unbounded SEO and marketing request has no defined deliverables.",
+      "impact": "High risk of unbudgeted scope expansion."
+    },
+    {
+      "id": "BLK-003",
+      "requirement_id": "REQ-012",
+      "category": "written_scope_confirmation",
+      "description": "No written scope confirmation or authorized signatory identified.",
+      "impact": "Project cannot safely start without signed scope."
+    }
+  ],
+  "risks": [
+    {
+      "id": "RSK-001",
+      "severity": "High",
+      "category": "budget",
+      "description": "Approximate $8k budget may not cover both storefront, admin dashboard, and open-ended marketing work.",
+      "requirement_ids": [
+        "REQ-005",
+        "REQ-006"
+      ],
+      "mitigation": "Cap budget, split storefront MVP from dashboard phase, and explicitly exclude marketing campaigns."
+    },
+    {
+      "id": "RSK-002",
+      "severity": "Medium",
+      "category": "dependencies",
+      "description": "Unconfirmed hosting ownership and pending product photos could block launch readiness.",
+      "requirement_ids": [
+        "REQ-007"
+      ],
+      "mitigation": "Set a hard photo handoff deadline and confirm a named technical hosting owner before kickoff."
+    }
+  ],
+  "prioritised_questions": [
+    {
+      "id": "Q-001",
+      "priority": "Critical",
+      "category": "timeline",
+      "question": "Is the 3-week holiday launch a hard deadline, or is the 8-week timeline acceptable for full checkout and dashboard delivery?",
+      "reason": "Resolves contradiction CON-001 before scheduling.",
+      "requirement_ids": [
+        "REQ-004"
+      ],
+      "status": "Open"
+    },
+    {
+      "id": "Q-002",
+      "priority": "Critical",
+      "category": "scope",
+      "question": "Which exact SEO and marketing items are expected in phase 1 (e.g., technical meta tags/sitemap only vs. content writing or ad setup)?",
+      "reason": "Prevents unbounded scope creep on REQ-006.",
+      "requirement_ids": [
+        "REQ-006"
+      ],
+      "status": "Open"
+    },
+    {
+      "id": "Q-003",
+      "priority": "High",
+      "category": "budget",
+      "question": "What is the firm maximum budget, currency, and are third-party fees (Stripe, domain, hosting) separate?",
+      "reason": "Establishes fixed commercial boundary.",
+      "requirement_ids": [
+        "REQ-005"
+      ],
+      "status": "Open"
+    },
+    {
+      "id": "Q-004",
+      "priority": "High",
+      "category": "acceptance_criteria",
+      "question": "What specific test scenarios confirm checkout, inventory updates, and monthly sales reporting are ready to sign off?",
+      "reason": "Defines objective completion criteria.",
+      "requirement_ids": [
+        "REQ-009"
+      ],
+      "status": "Open"
+    },
+    {
+      "id": "Q-005",
+      "priority": "Medium",
+      "category": "dependencies",
+      "question": "By what exact date will product photos be delivered, and who is the confirmed owner for hosting and DNS?",
+      "reason": "Removes external handoff uncertainty.",
+      "requirement_ids": [
+        "REQ-007",
+        "REQ-008"
+      ],
+      "status": "Open"
+    },
+    {
+      "id": "Q-006",
+      "priority": "Medium",
+      "category": "revision_limits",
+      "question": "How many design and build revision rounds should be included before change-request billing applies?",
+      "reason": "Sets clear feedback boundaries.",
+      "requirement_ids": [
+        "REQ-011"
+      ],
+      "status": "Open"
+    }
+  ],
+  "structured_brief": {
+    "objectives": {
+      "value": "Build an online storefront for a handmade ceramics shop with product browsing, category filtering, and Stripe checkout, paired with an internal stock and sales dashboard.",
+      "status": "Confirmed",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "scope": {
+      "value": "Confirmed: storefront catalog, category filtering, Stripe checkout, and internal stock/monthly sales dashboard. Unclear: SEO and marketing scope.",
+      "status": "Partial",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-006"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "features": {
+      "value": "Product browsing, category filtering, Stripe checkout, internal stock level updates, and monthly sales totals view.",
+      "status": "Confirmed",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "constraints": {
+      "value": "Clean/modern visual style and mobile responsiveness requested; measurable performance targets are to be confirmed.",
+      "status": "Partial",
+      "requirement_ids": [
+        "REQ-003"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "budget": {
+      "value": "To be confirmed",
+      "status": "To be confirmed",
+      "requirement_ids": [
+        "REQ-005"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "timeline": {
+      "value": "To be confirmed",
+      "status": "To be confirmed",
+      "requirement_ids": [
+        "REQ-004"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "responsibilities": {
+      "value": "To be confirmed",
+      "status": "To be confirmed",
+      "requirement_ids": [
+        "REQ-008"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "dependencies": {
+      "value": "Product photos (estimated next week) and hosting/DNS contact are awaiting confirmation.",
+      "status": "Partial",
+      "requirement_ids": [
+        "REQ-007"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "acceptance_criteria": {
+      "value": "To be confirmed",
+      "status": "To be confirmed",
+      "requirement_ids": [
+        "REQ-009"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "exclusions": {
+      "value": "Draft exclusion proposed by team: paid advertising management and custom native mobile apps excluded pending client sign-off.",
+      "status": "Partial",
+      "requirement_ids": [
+        "REQ-010"
+      ],
+      "edit_provenance": {
+        "source": "manual_edit",
+        "edited_at": "2026-12-29T18:05:00Z",
+        "edited_by": "project-lead",
+        "previous_value": "To be confirmed",
+        "note": "Added explicit draft exclusion for client review; does not alter original client text."
+      }
+    },
+    "revision_limits": {
+      "value": "To be confirmed",
+      "status": "To be confirmed",
+      "requirement_ids": [
+        "REQ-011"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    "written_scope_confirmation": {
+      "value": "To be confirmed",
+      "status": "To be confirmed",
+      "requirement_ids": [
+        "REQ-012"
+      ],
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    }
+  },
+  "confirmed_deliverables": [
+    {
+      "id": "DEL-001",
+      "title": "Public Ceramics Storefront",
+      "description": "Web storefront supporting product browsing, category filtering, and Stripe checkout.",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "status": "Confirmed",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    },
+    {
+      "id": "DEL-002",
+      "title": "Internal Stock & Sales Dashboard",
+      "description": "Internal web dashboard for updating stock levels and viewing monthly sales totals.",
+      "requirement_ids": [
+        "REQ-002"
+      ],
+      "status": "Confirmed",
+      "edit_provenance": {
+        "source": "ai_extracted",
+        "edited_at": null,
+        "edited_by": null,
+        "previous_value": null,
+        "note": null
+      }
+    }
+  ],
+  "pending_decisions": [
+    {
+      "id": "PND-001",
+      "title": "Launch Deadline (3 vs. 8 Weeks)",
+      "category": "timeline",
+      "reason": "Conflicting timeline statements in original request.",
+      "requirement_ids": [
+        "REQ-004"
+      ],
+      "status": "Unclear",
+      "question_id": "Q-001"
+    },
+    {
+      "id": "PND-002",
+      "title": "SEO and Marketing Deliverables",
+      "category": "scope",
+      "reason": "Unbounded phrase requires specific scope items.",
+      "requirement_ids": [
+        "REQ-006"
+      ],
+      "status": "Unclear",
+      "question_id": "Q-002"
+    },
+    {
+      "id": "PND-003",
+      "title": "Confirmed Budget Cap",
+      "category": "budget",
+      "reason": "Approximate $8k described as flexible.",
+      "requirement_ids": [
+        "REQ-005"
+      ],
+      "status": "Unclear",
+      "question_id": "Q-003"
+    },
+    {
+      "id": "PND-004",
+      "title": "Acceptance Criteria",
+      "category": "acceptance_criteria",
+      "reason": "No objective sign-off criteria stated.",
+      "requirement_ids": [
+        "REQ-009"
+      ],
+      "status": "Missing",
+      "question_id": "Q-004"
+    },
+    {
+      "id": "PND-005",
+      "title": "Hosting Owner & Photo Delivery Date",
+      "category": "dependencies",
+      "reason": "Tentative hosting contact and imprecise photo schedule.",
+      "requirement_ids": [
+        "REQ-007"
+      ],
+      "status": "Unclear",
+      "question_id": "Q-005"
+    },
+    {
+      "id": "PND-006",
+      "title": "Responsibilities Matrix",
+      "category": "responsibilities",
+      "reason": "Missing from client request.",
+      "requirement_ids": [
+        "REQ-008"
+      ],
+      "status": "Missing",
+      "question_id": "Q-005"
+    },
+    {
+      "id": "PND-007",
+      "title": "Revision Limits",
+      "category": "revision_limits",
+      "reason": "Missing from client request.",
+      "requirement_ids": [
+        "REQ-011"
+      ],
+      "status": "Missing",
+      "question_id": "Q-006"
+    },
+    {
+      "id": "PND-008",
+      "title": "Written Scope Confirmation",
+      "category": "written_scope_confirmation",
+      "reason": "Missing from client request.",
+      "requirement_ids": [
+        "REQ-012"
+      ],
+      "status": "Missing",
+      "question_id": null
+    }
+  ],
+  "provenance": {
+    "analysis_id": "mock-analysis-001",
+    "generated_at": "2026-12-29T18:00:00Z",
+    "model_version": "mock-fixture-v1",
+    "original_request_sha256": "4cc75acc6a480462d074bf863a32587fb6a3557fd00e60cbf6b7f2e063781d3f",
+    "input_treated_as_untrusted": true,
+    "manual_edits_present": true,
+    "last_edited_at": "2026-12-29T18:05:00Z",
+    "edit_history": [
+      {
+        "edit_id": "EDIT-001",
+        "target_path": "structured_brief.exclusions.value",
+        "previous_value": "To be confirmed",
+        "new_value": "Draft exclusion proposed by team: paid advertising management and custom native mobile apps excluded pending client sign-off.",
+        "edited_by": "project-lead",
+        "edited_at": "2026-12-29T18:05:00Z",
+        "reason": "Flag out-of-scope assumptions for client confirmation."
+      }
+    ]
+  },
+  "metadata": {
+    "fixture_type": "mock",
+    "purpose": "Independent frontend development against shared API contract"
+  }
+}
