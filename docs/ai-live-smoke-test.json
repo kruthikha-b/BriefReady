@@ -1,0 +1,703 @@
+{
+  "test_request": "\nBuild a mobile application with a simple interest\ncalculator and an admin dashboard.\nThe application must support Android.\nThe dashboard should look modern.\nThe entire project must be delivered within 3 weeks.\nThe entire project must be delivered within 8 weeks.\n",
+  "result": {
+    "project_types": [
+      "Mobile Application",
+      "Dashboard & Analytics"
+    ],
+    "is_hybrid": true,
+    "components": [
+      {
+        "id": "COMP-01",
+        "name": "Mobile Application",
+        "confidence": 1.0,
+        "evidence": [
+          {
+            "quote": "Build a mobile application",
+            "start_char": 1,
+            "end_char": 27,
+            "line_number": 2
+          }
+        ]
+      },
+      {
+        "id": "COMP-02",
+        "name": "Dashboard & Analytics",
+        "confidence": 1.0,
+        "evidence": [
+          {
+            "quote": "admin dashboard",
+            "start_char": 69,
+            "end_char": 84,
+            "line_number": 3
+          }
+        ]
+      }
+    ],
+    "applicable_dimensions": [
+      {
+        "key": "objectives",
+        "label": "Objectives",
+        "required": true,
+        "reason": "Core business goal and desired outcome required for all projects."
+      },
+      {
+        "key": "scope",
+        "label": "Scope",
+        "required": true,
+        "reason": "Defines overall project boundaries and in-scope work."
+      },
+      {
+        "key": "features",
+        "label": "Features & Deliverables",
+        "required": true,
+        "reason": "Functional requirements and explicitly requested deliverables."
+      },
+      {
+        "key": "constraints",
+        "label": "Constraints & Non-Functional Requirements",
+        "required": true,
+        "reason": "Technical, performance, quality, security, and platform limits."
+      },
+      {
+        "key": "budget",
+        "label": "Budget",
+        "required": true,
+        "reason": "Financial ceiling, currency, and commercial scope boundary."
+      },
+      {
+        "key": "timeline",
+        "label": "Timeline & Deadlines",
+        "required": true,
+        "reason": "Target launch dates, milestones, and schedule constraints."
+      },
+      {
+        "key": "responsibilities",
+        "label": "Roles & Responsibilities",
+        "required": true,
+        "reason": "Clarifies client vs. delivery-team ownership across workstreams."
+      },
+      {
+        "key": "dependencies",
+        "label": "Client-Side Dependencies",
+        "required": true,
+        "reason": "External accounts, assets, APIs, and access needed from the client."
+      },
+      {
+        "key": "acceptance_criteria",
+        "label": "Acceptance Criteria & Definition of Done",
+        "required": true,
+        "reason": "Objective sign-off standards confirming each deliverable is complete."
+      },
+      {
+        "key": "exclusions",
+        "label": "Scope Exclusions",
+        "required": true,
+        "reason": "Prevents unbudgeted scope creep by explicitly listing out-of-scope items."
+      },
+      {
+        "key": "revision_limits",
+        "label": "Revision Limits",
+        "required": true,
+        "reason": "Bounds design and implementation feedback rounds."
+      },
+      {
+        "key": "written_scope_confirmation",
+        "label": "Written Scope Confirmation",
+        "required": true,
+        "reason": "Identifies formal approval responsibilities and sign-off before execution."
+      },
+      {
+        "key": "target_platforms_os",
+        "label": "Target Platforms & OS Versions",
+        "required": true,
+        "reason": "Mobile apps require explicit iOS/Android targets and minimum OS versions. (Applicable to: Mobile Application)"
+      },
+      {
+        "key": "offline_push_capabilities",
+        "label": "Offline Mode & Push Notifications",
+        "required": true,
+        "reason": "Mobile UX depends on explicit offline sync and notification decisions. (Applicable to: Mobile Application)"
+      },
+      {
+        "key": "app_store_submission",
+        "label": "App Store Submission & Ownership",
+        "required": true,
+        "reason": "Clarifies developer accounts, store review, and release responsibilities. (Applicable to: Mobile Application)"
+      },
+      {
+        "key": "device_permissions",
+        "label": "Device Hardware & Permissions",
+        "required": true,
+        "reason": "Identifies camera, GPS, biometrics, or Bluetooth integrations and permissions. (Applicable to: Mobile Application)"
+      },
+      {
+        "key": "data_sources_pipelines",
+        "label": "Data Sources & Refresh Cadence",
+        "required": true,
+        "reason": "Dashboards depend on source systems, data quality, and refresh frequency. (Applicable to: Dashboard & Analytics)"
+      },
+      {
+        "key": "metrics_kpis",
+        "label": "Metrics, KPIs & Definitions",
+        "required": true,
+        "reason": "Prevents ambiguity over metric formulas, date ranges, and aggregations. (Applicable to: Dashboard & Analytics)"
+      },
+      {
+        "key": "role_based_access",
+        "label": "User Roles & Data Access",
+        "required": true,
+        "reason": "Internal/analytics views require clear access permissions per role. (Applicable to: Dashboard & Analytics)"
+      },
+      {
+        "key": "export_reporting",
+        "label": "Exports & Scheduled Reports",
+        "required": true,
+        "reason": "Clarifies CSV/PDF export, drill-downs, or automated alert expectations. (Applicable to: Dashboard & Analytics)"
+      }
+    ],
+    "requirements": [
+      {
+        "id": "REQ-001",
+        "category": "objectives",
+        "description": "Business goals or problem statement.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify the business goals and target audience.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-002",
+        "category": "scope",
+        "description": "High-level scope boundaries.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify the high-level scope boundaries.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-003",
+        "category": "features",
+        "description": "Build a mobile application with a simple interest calculator and an admin dashboard.",
+        "status": "Confirmed",
+        "evidence": [
+          {
+            "quote": "Build a mobile application with a simple interest\ncalculator and an admin dashboard.",
+            "start_char": 1,
+            "end_char": 85,
+            "line_number": 2
+          }
+        ],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": null,
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": null,
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-004",
+        "category": "features",
+        "description": "The dashboard should look modern.",
+        "status": "Unclear",
+        "evidence": [
+          {
+            "quote": "The dashboard should look modern.",
+            "start_char": 124,
+            "end_char": 157,
+            "line_number": 5
+          }
+        ],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "The term 'modern' is subjective and lacks concrete design specifications.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please provide specific design references, style guides, or UI requirements for the dashboard.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-005",
+        "category": "constraints",
+        "description": "Technical constraints or limits.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify any technical constraints or limits.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-006",
+        "category": "budget",
+        "description": "Budget, cap, range, or currency.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please provide the project budget or range.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-007",
+        "category": "timeline",
+        "description": "Project delivered within 3 weeks.",
+        "status": "Confirmed",
+        "evidence": [
+          {
+            "quote": "The entire project must be delivered within 3 weeks.",
+            "start_char": 158,
+            "end_char": 210,
+            "line_number": 6
+          }
+        ],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "Potential contradiction flagged for review: CON-001.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": null,
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-008",
+        "category": "timeline",
+        "description": "Project delivered within 8 weeks.",
+        "status": "Confirmed",
+        "evidence": [
+          {
+            "quote": "The entire project must be delivered within 8 weeks.",
+            "start_char": 211,
+            "end_char": 263,
+            "line_number": 7
+          }
+        ],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "Potential contradiction flagged for review: CON-001.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": null,
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-009",
+        "category": "responsibilities",
+        "description": "Roles and responsibilities for the project.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please clarify who owns development, QA, and sign-offs.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-010",
+        "category": "dependencies",
+        "description": "Client-side dependencies.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please list required client-side assets or accounts.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-011",
+        "category": "acceptance_criteria",
+        "description": "Acceptance criteria and definition of done.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify measurable pass/fail acceptance criteria.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-012",
+        "category": "exclusions",
+        "description": "Scope exclusions.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please list any explicitly out-of-scope items.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-013",
+        "category": "revision_limits",
+        "description": "Revision limits.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify the maximum included revision rounds.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-014",
+        "category": "written_scope_confirmation",
+        "description": "Written scope confirmation.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please define the sign-off process or authorized approver.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-015",
+        "category": "target_platforms_os",
+        "description": "The application must support Android.",
+        "status": "Confirmed",
+        "evidence": [
+          {
+            "quote": "The application must support Android.",
+            "start_char": 86,
+            "end_char": 123,
+            "line_number": 4
+          }
+        ],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": null,
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": null,
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-016",
+        "category": "offline_push_capabilities",
+        "description": "Offline mode or push notifications.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please state whether offline caching or push notifications are required.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-017",
+        "category": "app_store_submission",
+        "description": "App store submission and ownership.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify who handles app store submission and developer accounts.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-018",
+        "category": "device_permissions",
+        "description": "Device hardware and permissions.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please state any required device hardware APIs or permissions.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-019",
+        "category": "data_sources_pipelines",
+        "description": "Data sources and refresh cadence.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify input databases, APIs, or data refresh requirements.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-020",
+        "category": "metrics_kpis",
+        "description": "Metrics, KPIs and definitions.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please list any exact KPIs or visualization metrics.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-021",
+        "category": "role_based_access",
+        "description": "User roles and data access.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please specify user roles and admin permissions.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      },
+      {
+        "id": "REQ-022",
+        "category": "export_reporting",
+        "description": "Exports and scheduled reports.",
+        "status": "Missing",
+        "evidence": [],
+        "verification": {
+          "quote_matched_exactly": false,
+          "semantic_verified": false,
+          "flagged_reason": "No supporting statement found in client request.",
+          "note": "Candidate AI extraction awaiting EvidenceGuard verification. Exact quotation matching checks string presence only and does not prove semantic correctness."
+        },
+        "clarification_needed": "Please state whether CSV/PDF exports or scheduled reports are needed.",
+        "edit_provenance": {
+          "source": "ai_extracted",
+          "edited_at": null,
+          "edited_by": null,
+          "previous_value": null,
+          "note": null
+        }
+      }
+    ],
+    "potential_contradictions": [
+      {
+        "id": "CON-001",
+        "requirement_ids": [
+          "REQ-007",
+          "REQ-008"
+        ],
+        "description": "Conflicting delivery timelines are provided: 3 weeks versus 8 weeks.",
+        "severity": "Critical",
+        "evidence": [
+          {
+            "quote": "The entire project must be delivered within 3 weeks.",
+            "start_char": 158,
+            "end_char": 210,
+            "line_number": 6
+          },
+          {
+            "quote": "The entire project must be delivered within 8 weeks.",
+            "start_char": 211,
+            "end_char": 263,
+            "line_number": 7
+          }
+        ],
+        "verified": false,
+        "resolution_status": "Needs Client Review"
+      }
+    ],
+    "unresolved_contradictions": [],
+    "unsupported_candidates": [],
+    "model_name": "gemini-3.5-flash-lite",
+    "requirement_components": {
+      "REQ-003": [
+        "Mobile Application",
+        "General Software / Digital Project",
+        "Dashboard & Analytics"
+      ],
+      "REQ-004": [
+        "Dashboard & Analytics"
+      ],
+      "REQ-015": [
+        "Mobile Application"
+      ]
+    },
+    "stage_status": "candidate_unverified"
+  }
+}
