@@ -1,12 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CopyButton from "./CopyButton.jsx";
 import {
+  AlertTriangleIcon,
   CheckCircleIcon,
+  CheckIcon,
   DownloadIcon,
   EditIcon,
   HistoryIcon,
   InfoIcon,
   ShieldCheckIcon,
+  SpinnerIcon,
 } from "./Icons.jsx";
 import { EmptyState } from "./StateBanner.jsx";
 import StatusBadge, { formatCategoryLabel } from "./StatusBadge.jsx";
@@ -134,6 +137,48 @@ export default function BriefEditorTab({
   const [draftNote, setDraftNote] = useState("");
   const [draftError, setDraftError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState("idle"); // idle | exporting | success | error
+  const [pdfMessage, setPdfMessage] = useState("");
+  const pdfTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (pdfTimerRef.current) clearTimeout(pdfTimerRef.current);
+    };
+  }, []);
+
+  async function handleExportPdfClick() {
+    if (!onExportPdf || pdfStatus === "exporting") return;
+    if (pdfTimerRef.current) {
+      clearTimeout(pdfTimerRef.current);
+      pdfTimerRef.current = null;
+    }
+
+    setPdfStatus("exporting");
+    setPdfMessage("");
+
+    // Yield one tick so React renders the loading indicator before synchronous jsPDF work.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    try {
+      const result = await Promise.resolve(onExportPdf());
+      if (result && result.ok === false) {
+        throw new Error(result.error || "Failed to generate PDF.");
+      }
+      const exportedName = result?.filename || "project brief PDF";
+      setPdfStatus("success");
+      setPdfMessage(`Exported ${exportedName}`);
+      pdfTimerRef.current = setTimeout(() => {
+        setPdfStatus("idle");
+        setPdfMessage("");
+      }, 4000);
+    } catch (error) {
+      setPdfStatus("error");
+      setPdfMessage(
+        error?.message || "Unable to export PDF. Please try again."
+      );
+    }
+  }
 
   const confirmedRequirements = useMemo(
     () => requirements.filter((r) => r.status === "Confirmed"),
@@ -265,22 +310,76 @@ export default function BriefEditorTab({
 
           <button
             type="button"
-            disabled={!onExportPdf}
-            onClick={onExportPdf || undefined}
+            disabled={!onExportPdf || pdfStatus === "exporting"}
+            aria-busy={pdfStatus === "exporting"}
+            onClick={handleExportPdfClick}
             title={
               onExportPdf
-                ? "Export edited brief to PDF"
-                : "PDF export will be enabled once Sulakshana's jsPDF utility is integrated."
+                ? "Export edited brief, deliverables, pending decisions, acceptance criteria, and provenance to PDF"
+                : "PDF export is currently unavailable."
             }
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors disabled:cursor-not-allowed disabled:opacity-75 enabled:bg-white enabled:text-slate-700 enabled:hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              pdfStatus === "success"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : pdfStatus === "error"
+                ? "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
           >
-            <DownloadIcon className="h-3.5 w-3.5" />
+            {pdfStatus === "exporting" ? (
+              <SpinnerIcon className="h-3.5 w-3.5" />
+            ) : pdfStatus === "success" ? (
+              <CheckIcon className="h-3.5 w-3.5" />
+            ) : pdfStatus === "error" ? (
+              <AlertTriangleIcon className="h-3.5 w-3.5" />
+            ) : (
+              <DownloadIcon className="h-3.5 w-3.5" />
+            )}
             <span>
-              {onExportPdf ? "Export PDF" : "PDF export (pending integration)"}
+              {pdfStatus === "exporting"
+                ? "Exporting PDF…"
+                : pdfStatus === "success"
+                ? "PDF exported"
+                : pdfStatus === "error"
+                ? "Retry PDF export"
+                : "Export PDF"}
             </span>
           </button>
         </div>
       </div>
+
+      {/* PDF export status / error feedback */}
+      {pdfStatus === "success" && pdfMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800"
+        >
+          <CheckIcon className="h-3.5 w-3.5 shrink-0" />
+          <span>{pdfMessage}</span>
+        </div>
+      )}
+      {pdfStatus === "error" && pdfMessage && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-800"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{pdfMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPdfStatus("idle");
+              setPdfMessage("");
+            }}
+            className="text-rose-700 underline hover:text-rose-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Provenance legend */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">

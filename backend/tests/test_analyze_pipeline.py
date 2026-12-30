@@ -255,26 +255,91 @@ def test_full_pipeline_orchestration_with_test_doubles_for_sulakshana_stubs() ->
     assert len(data.critical_blockers) >= 2
 
 
-def test_unfinished_downstream_stubs_return_honest_501_error_envelope() -> None:
+def test_integrated_pipeline_runs_real_clarify_loop_and_brief_builder() -> None:
     app = create_app()
+    request_text = (
+        "Build a mobile app with a simple interest calculator. "
+        "Deliver within 3 weeks. Deliver within 8 weeks."
+    )
     app.dependency_overrides[get_candidate_analyzer] = lambda: _make_sample_candidate_result
 
     client = TestClient(app)
     resp = client.post(
         "/api/analyze",
-        json={"request_text": "Build a mobile app with a simple interest calculator. within 3 weeks. within 8 weeks."},
+        json={"request_text": request_text, "client_label": "Integration"},
     )
-    assert resp.status_code == 501
-    body = resp.json()
-    assert body["code"] == "NOT_IMPLEMENTED"
-    assert "not yet implemented" in body["detail"].lower()
+    assert resp.status_code == 200
+
+    data = AnalyzeResponse.model_validate(resp.json())
+    assert data.original_request_text == request_text
+    assert data.provenance.original_request_sha256 == hashlib.sha256(request_text.encode("utf-8")).hexdigest()
+    assert data.provenance.model_version == "gemini-3.5-flash-lite"
+    assert data.metadata["storage_mode"] == "stateless"
+    assert data.metadata["client_label"] == "Integration"
+
+    # EvidenceGuard verified exact quotes without asserting semantic proof.
+    req_by_id = {r.id: r for r in data.requirements}
+    assert req_by_id["REQ-001"].status == "Confirmed"
+    assert req_by_id["REQ-001"].verification.quote_matched_exactly is True
+    assert req_by_id["REQ-001"].verification.semantic_verified is False
+
+    # Contradiction processing validated CON-001 and downgraded conflicting timelines.
+    assert len(data.contradictions) == 1
+    assert data.contradictions[0].verified is True
+    assert req_by_id["REQ-002"].status == "Unclear"
+    assert req_by_id["REQ-003"].status == "Unclear"
+
+    # ScopeLens computed a real readiness assessment and blockers independently.
+    # features (2.0) / (features 2.0 + timeline 1.5 + budget 1.5) = 40.0%
+    assert data.readiness.score == 40.0
+    assert data.readiness.level == "Needs Clarification"
+    assert data.readiness.reasoning
+    assert len(data.critical_blockers) >= 2
+
+    # Real ClarifyLoop produced prioritised follow-up questions covering the conflict and missing budget.
+    assert len(data.prioritised_questions) > 0
+    assert any(q.priority == "Critical" for q in data.prioritised_questions)
+    assert any("timeline" in q.category for q in data.prioritised_questions)
+
+    # Real BriefBuilder produced a valid 12-section brief keeping unresolved/conflicting fields TBC.
+    assert data.structured_brief.timeline.value == UNRESOLVED_TEXT
+    assert data.structured_brief.timeline.status == "To be confirmed"
+    assert data.structured_brief.budget.value == UNRESOLVED_TEXT
+    assert data.structured_brief.budget.status == "To be confirmed"
+    assert data.structured_brief.features.status == "Confirmed"
+
+    # Only verified, non-conflicting Confirmed requirements become confirmed deliverables.
+    assert len(data.confirmed_deliverables) == 1
+    assert data.confirmed_deliverables[0].requirement_ids == ["REQ-001"]
+    assert all(
+        "push notifications" not in d.description.lower()
+        for d in data.confirmed_deliverables
+    )
+
+    # Unsupported extraction failures and unresolved contradictions remain preserved for review.
+    assert len(data.unsupported_candidates) == 1
+    assert data.unsupported_candidates[0].id == "DIAG-001"
+    assert data.unsupported_candidates[0].promoted_to_confirmed is False
+    assert len(data.unresolved_contradictions) == 1
+    assert data.unresolved_contradictions[0].id == "CON-U001"
+    assert len(data.pending_decisions) >= 3
+
 
 
 def test_ai_provider_validation_and_config_errors_map_to_sanitized_envelopes() -> None:
     cases = [
         (AIConfigurationError("GEMINI_API_KEY missing"), 503, "AI_CONFIGURATION_ERROR"),
+        (
+            AIProviderError(
+                "The AI analysis service is temporarily unavailable due to high demand or a network timeout. Please try again in a moment.",
+                status_code=503,
+                is_transient=True,
+            ),
+            503,
+            "AI_SERVICE_UNAVAILABLE",
+        ),
         (AIValidationError("Malformed structured JSON"), 502, "AI_VALIDATION_ERROR"),
-        (AIProviderError("Upstream timeout"), 502, "AI_PROVIDER_ERROR"),
+        (AIProviderError("Upstream failure"), 502, "AI_PROVIDER_ERROR"),
         (RuntimeError("Sensitive boom"), 500, "INTERNAL_SERVER_ERROR"),
     ]
     for exc, expected_status, expected_code in cases:
@@ -329,4 +394,105 @@ def test_error_sanitizer_redacts_api_key_and_db_url_patterns() -> None:
     assert fake_key not in detail
     assert "supersecret" not in detail
     assert "[REDACTED]" in detail
+
+
+def test_pipeline_recovers_from_13_empty_descriptions_via_real_engine_normalization() -> None:
+    import json
+    from types import SimpleNamespace
+
+    from app.ai import GeminiStructuredClient, analyze_request_candidates
+
+    request_text = (
+        "We need an online storefront for our handmade ceramics shop so customers can "
+        "browse products, filter by category, and pay with Stripe checkout.\n"
+        "We also need an internal web dashboard where our team can update stock levels "
+        "and view monthly sales totals.\n"
+        "It must look clean and modern, and feel fast on mobile."
+    )
+
+    responses = [
+        SimpleNamespace(
+            text=json.dumps(
+                {
+                    "project_types": ["E-Commerce", "Dashboard & Analytics"],
+                    "is_hybrid": True,
+                    "components": [
+                        {
+                            "name": "E-Commerce",
+                            "confidence": 0.95,
+                            "supporting_quotes": ["online storefront for our handmade ceramics shop"],
+                        },
+                        {
+                            "name": "Dashboard & Analytics",
+                            "confidence": 0.92,
+                            "supporting_quotes": ["internal web dashboard"],
+                        },
+                    ],
+                }
+            ),
+            parsed=None,
+        ),
+        SimpleNamespace(
+            text=json.dumps(
+                {
+                    "requirements": [
+                        {
+                            "category": "features",
+                            "description": "Online storefront with browsing, category filtering, and Stripe checkout.",
+                            "status": "Confirmed",
+                            "supporting_quotes": ["browse products, filter by category, and pay with Stripe checkout"],
+                        },
+                        {
+                            "category": "features",
+                            "description": "Internal dashboard to update stock levels and view monthly sales totals.",
+                            "status": "Confirmed",
+                            "supporting_quotes": ["update stock levels and view monthly sales totals"],
+                        },
+                        *[
+                            {
+                                "category": "budget",
+                                "description": "",
+                                "status": "Missing",
+                                "supporting_quotes": [],
+                            }
+                            for _ in range(13)
+                        ],
+                    ],
+                    "potential_contradictions": [],
+                }
+            ),
+            parsed=None,
+        ),
+    ]
+
+    class _FakeModels:
+        def generate_content(self, **_: object) -> object:
+            return responses.pop(0)
+
+    mock_client = GeminiStructuredClient(
+        api_key="test-key-not-real",
+        model_name="gemini-3.5-flash-lite",
+        sdk_client=SimpleNamespace(models=_FakeModels()),
+        sleep_fn=lambda _: None,
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_candidate_analyzer] = (
+        lambda: lambda text: analyze_request_candidates(text, client=mock_client)
+    )
+    client = TestClient(app)
+    resp = client.post("/api/analyze", json={"request_text": request_text})
+    assert resp.status_code == 200
+
+    data = AnalyzeResponse.model_validate(resp.json())
+    assert data.is_hybrid is True
+    assert len(data.confirmed_deliverables) == 2
+    assert len(data.unsupported_candidates) == 13
+    assert all(d.diagnostic_type == "invalid_empty_description" for d in data.unsupported_candidates)
+    assert all(d.promoted_to_confirmed is False for d in data.unsupported_candidates)
+    assert data.structured_brief.budget.value == UNRESOLVED_TEXT
+    assert data.structured_brief.budget.status == "To be confirmed"
+    assert len(data.prioritised_questions) > 0
+    assert data.readiness.reasoning
+
 

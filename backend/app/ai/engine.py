@@ -8,10 +8,15 @@ All returned items are unverified AI candidates intended for downstream
 verification by EvidenceGuard, Contradiction Checker, and ScopeLens.
 """
 
+import json
+import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from app.ai.client import GeminiStructuredClient
+from pydantic import ValidationError
+
+from app.ai.client import GeminiStructuredClient, format_safe_validation_errors
+from app.ai.errors import AIValidationError
 from app.ai.dimensions import (
     GENERAL_FALLBACK_PROJECT_TYPE,
     build_applicable_dimensions,
@@ -49,6 +54,9 @@ _CANDIDATE_NOTE = (
     "Candidate AI extraction awaiting EvidenceGuard verification. "
     "Exact quotation matching checks string presence only and does not prove semantic correctness."
 )
+
+logger = logging.getLogger(__name__)
+_VALID_STATUSES = {"Confirmed", "Unclear", "Missing"}
 
 
 def _validate_request_text(request_text: str) -> str:
@@ -280,15 +288,19 @@ def _normalize_requirements(
     request_text: str,
     applicable_dimensions: Sequence[ApplicableDimension],
     raw_requirements: Sequence[CandidateRequirement],
+    *,
+    initial_diagnostics: Optional[Sequence[UnsupportedCandidateDiagnostic]] = None,
 ) -> Tuple[List[RequirementItem], List[UnsupportedCandidateDiagnostic], Dict[str, List[str]]]:
     """Convert raw AI requirements into schema-compliant, unverified RequirementItems.
 
     Guarantees:
     - Stable deterministic IDs (REQ-001, REQ-002, ...)
     - Never sets quote_matched_exactly=True or semantic_verified=True
+    - Deduplicates repeated identical candidate requirements.
     - Unsupported/unquoted Confirmed or Unclear candidates are NOT misclassified as
       Missing; they are recorded in unsupported_candidates diagnostics for review
       and never promoted to confirmed scope.
+    - Preserves any pre-normalization extraction diagnostics (e.g., blank descriptions).
     - Adds explicit Missing candidate items only for required dimensions that have
       neither a grounded requirement nor an unsupported extraction diagnostic.
     """
@@ -307,14 +319,37 @@ def _normalize_requirements(
     normalized_candidates.sort(key=lambda item: (item[0], item[1]))
 
     items: List[RequirementItem] = []
-    diagnostics: List[UnsupportedCandidateDiagnostic] = []
+    diagnostics: List[UnsupportedCandidateDiagnostic] = list(initial_diagnostics or [])
     req_components: Dict[str, List[str]] = {}
     categories_with_activity: set[str] = set()
+    for diag in diagnostics:
+        if diag.diagnostic_type == "unsupported_quote_candidate":
+            categories_with_activity.add(diag.category)
+
+    # Deduplicate repeated identical AI candidate requirements while merging component tags.
+    deduped_candidates: List[Tuple[int, int, CandidateRequirement]] = []
+    seen_candidate_idx: Dict[Tuple[str, str, str, Tuple[str, ...]], int] = {}
+    for order_idx, orig_idx, req in normalized_candidates:
+        norm_desc = " ".join(req.description.lower().split())
+        norm_quotes = tuple(sorted(q.strip() for q in req.supporting_quotes if isinstance(q, str) and q.strip()))
+        dedup_key = (req.category, req.status, norm_desc, norm_quotes)
+        existing_pos = seen_candidate_idx.get(dedup_key)
+        if existing_pos is not None:
+            prev_order, prev_orig, prev_req = deduped_candidates[existing_pos]
+            merged_comps = list(dict.fromkeys(list(prev_req.component_names) + list(req.component_names)))
+            deduped_candidates[existing_pos] = (
+                prev_order,
+                prev_orig,
+                prev_req.model_copy(update={"component_names": merged_comps}),
+            )
+            continue
+        seen_candidate_idx[dedup_key] = len(deduped_candidates)
+        deduped_candidates.append((order_idx, orig_idx, req))
 
     # Track pending grounded/missing entries so IDs stay contiguous and sorted by dimension.
     staged: List[Tuple[int, int, RequirementItem, List[str]]] = []
 
-    for order_idx, orig_idx, req in normalized_candidates:
+    for order_idx, orig_idx, req in deduped_candidates:
         quote_result = _locate_quotes_detailed(request_text, req.supporting_quotes)
         located = quote_result.located
         unmatched = quote_result.unmatched
@@ -569,6 +604,151 @@ def classify_project(
     return project_types, is_hybrid, components, applicable_dimensions
 
 
+def _parse_extraction_payload(
+    raw_text: str,
+    applicable_dimensions: Sequence[ApplicableDimension],
+) -> Tuple[List[CandidateRequirement], List[CandidateContradiction], List[UnsupportedCandidateDiagnostic]]:
+    """Parse Gemini extraction JSON strictly per item, isolating blank/invalid candidates.
+
+    Never weakens CandidateRequirement validation (min_length=1 remains enforced) and
+    never fabricates replacement descriptions or evidence. Invalid entries with empty
+    or whitespace-only descriptions are recorded as UnsupportedCandidateDiagnostic
+    records (diagnostic_type='invalid_empty_description') while valid items proceed.
+    """
+    try:
+        strict_output = CandidateExtractionOutput.model_validate_json(raw_text)
+        return strict_output.requirements, strict_output.potential_contradictions, []
+    except ValidationError as strict_exc:
+        logger.warning(
+            "CandidateExtractionOutput strict validation failed; attempting per-item isolation: %s",
+            format_safe_validation_errors(strict_exc),
+        )
+
+    try:
+        payload: Any = json.loads(raw_text)
+    except json.JSONDecodeError:
+        raise AIValidationError(
+            "Gemini returned non-JSON structured output for CandidateExtractionOutput."
+        ) from None
+
+    if not isinstance(payload, dict):
+        raise AIValidationError(
+            "Gemini returned invalid top-level structure for CandidateExtractionOutput (expected JSON object)."
+        )
+
+    raw_reqs = payload.get("requirements")
+    if raw_reqs is None:
+        raw_reqs = []
+    if not isinstance(raw_reqs, list):
+        raise AIValidationError(
+            "Gemini returned invalid 'requirements' field for CandidateExtractionOutput (expected JSON array)."
+        )
+
+    raw_cons = payload.get("potential_contradictions")
+    if raw_cons is None:
+        raw_cons = []
+    if not isinstance(raw_cons, list):
+        raise AIValidationError(
+            "Gemini returned invalid 'potential_contradictions' field for CandidateExtractionOutput (expected JSON array)."
+        )
+
+    valid_dim_keys = {d.key for d in applicable_dimensions}
+    fallback_category = applicable_dimensions[0].key if applicable_dimensions else "scope"
+
+    valid_requirements: List[CandidateRequirement] = []
+    diagnostics: List[UnsupportedCandidateDiagnostic] = []
+
+    for idx, entry in enumerate(raw_reqs):
+        if not isinstance(entry, dict):
+            diag_id = f"DIAG-{len(diagnostics) + 1:03d}"
+            diagnostics.append(
+                UnsupportedCandidateDiagnostic(
+                    id=diag_id,
+                    diagnostic_type="invalid_empty_description",
+                    category=fallback_category,
+                    description="",
+                    original_status="Unclear",
+                    cited_quotes=[],
+                    component_names=[],
+                    reason=(
+                        f"Invalid extraction candidate at requirements[{idx}]: expected object, "
+                        f"received {type(entry).__name__}. Rejected without fabricating replacement data."
+                    ),
+                )
+            )
+            continue
+
+        try:
+            valid_requirements.append(CandidateRequirement.model_validate(entry))
+            continue
+        except ValidationError as item_exc:
+            raw_cat = entry.get("category")
+            cat = raw_cat.strip() if isinstance(raw_cat, str) and raw_cat.strip() else fallback_category
+            if cat not in valid_dim_keys:
+                cat = fallback_category
+
+            raw_status = entry.get("status")
+            status = raw_status if raw_status in _VALID_STATUSES else "Unclear"
+
+            raw_quotes = entry.get("supporting_quotes")
+            cited_quotes = (
+                [q.strip() for q in raw_quotes if isinstance(q, str) and q.strip()]
+                if isinstance(raw_quotes, list)
+                else []
+            )
+
+            raw_comps = entry.get("component_names")
+            comp_names = (
+                [normalize_project_type(name) for name in raw_comps if isinstance(name, str) and name.strip()]
+                if isinstance(raw_comps, list)
+                else []
+            )
+
+            raw_desc = entry.get("description")
+            is_blank_desc = not isinstance(raw_desc, str) or not raw_desc.strip()
+            diag_id = f"DIAG-{len(diagnostics) + 1:03d}"
+
+            if is_blank_desc:
+                reason = (
+                    f"Invalid extraction candidate at requirements[{idx}]: Gemini emitted an empty or "
+                    "whitespace-only description. Preserved as a diagnostic without fabricating a "
+                    "replacement description; never promoted to confirmed scope."
+                )
+            else:
+                reason = (
+                    f"Invalid extraction candidate at requirements[{idx}]: "
+                    f"{format_safe_validation_errors(item_exc)}. Preserved without promoting to confirmed scope."
+                )
+
+            diagnostics.append(
+                UnsupportedCandidateDiagnostic(
+                    id=diag_id,
+                    diagnostic_type="invalid_empty_description",
+                    category=cat,
+                    description=raw_desc.strip() if isinstance(raw_desc, str) else "",
+                    original_status=status,  # type: ignore[arg-type]
+                    cited_quotes=cited_quotes,
+                    component_names=comp_names,
+                    reason=reason,
+                )
+            )
+
+    valid_contradictions: List[CandidateContradiction] = []
+    for idx, entry in enumerate(raw_cons):
+        if not isinstance(entry, dict):
+            continue
+        try:
+            valid_contradictions.append(CandidateContradiction.model_validate(entry))
+        except ValidationError as con_exc:
+            logger.warning(
+                "Skipping invalid contradiction candidate at potential_contradictions[%d]: %s",
+                idx,
+                format_safe_validation_errors(con_exc),
+            )
+
+    return valid_requirements, valid_contradictions, diagnostics
+
+
 def extract_requirements_bundle(
     request_text: str,
     applicable_dimensions: List[ApplicableDimension],
@@ -581,20 +761,46 @@ def extract_requirements_bundle(
         applicable_dimensions = build_applicable_dimensions([GENERAL_FALLBACK_PROJECT_TYPE])
 
     gemini_client = _build_client(client)
-    raw = gemini_client.generate_structured(
-        prompt=build_extraction_prompt(validated_text, applicable_dimensions),
-        system_instruction=EXTRACTION_SYSTEM_INSTRUCTION,
-        response_schema=CandidateExtractionOutput,
-    )
+    prompt = build_extraction_prompt(validated_text, applicable_dimensions)
+
+    # Bounded retry on structurally malformed top-level JSON payloads while
+    # isolating individual blank-description requirement items cleanly.
+    raw_requirements: List[CandidateRequirement] = []
+    raw_contradictions: List[CandidateContradiction] = []
+    parse_diagnostics: List[UnsupportedCandidateDiagnostic] = []
+
+    attempt = 0
+    while True:
+        raw_text = gemini_client.generate_json_text(
+            prompt=prompt,
+            system_instruction=EXTRACTION_SYSTEM_INSTRUCTION,
+            response_schema=CandidateExtractionOutput,
+        )
+        try:
+            raw_requirements, raw_contradictions, parse_diagnostics = _parse_extraction_payload(
+                raw_text,
+                applicable_dimensions,
+            )
+            break
+        except AIValidationError:
+            if attempt < min(1, gemini_client.max_retries):
+                attempt += 1
+                logger.warning(
+                    "Retrying Gemini extraction after top-level validation error (attempt %d).",
+                    attempt + 1,
+                )
+                continue
+            raise
 
     requirements, unsupported_candidates, req_components = _normalize_requirements(
         validated_text,
         applicable_dimensions,
-        raw.requirements,
+        raw_requirements,
+        initial_diagnostics=parse_diagnostics,
     )
     contradictions, unresolved_contradictions = _normalize_contradictions(
         validated_text,
-        raw.potential_contradictions,
+        raw_contradictions,
         requirements,
     )
 

@@ -126,8 +126,20 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(AIProviderError)
     async def handle_ai_provider_error(_: Request, exc: AIProviderError) -> JSONResponse:
-        logger.error("AI provider failure: %s", type(exc).__name__)
+        logger.error(
+            "AI provider failure: %s (status=%s, transient=%s)",
+            type(exc).__name__,
+            exc.status_code,
+            exc.is_transient,
+        )
         detail = _sanitize_secret_text(str(exc), settings)
+        if exc.is_transient:
+            return _error_response(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "AI Service Temporarily Unavailable",
+                detail,
+                "AI_SERVICE_UNAVAILABLE",
+            )
         return _error_response(
             status.HTTP_502_BAD_GATEWAY,
             "AI Provider Error",

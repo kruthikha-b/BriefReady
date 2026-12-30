@@ -4,6 +4,12 @@ import AppHeader from "../components/AppHeader.jsx";
 import AnalysisWorkspace from "../components/AnalysisWorkspace.jsx";
 import RequestSubmission from "../components/RequestSubmission.jsx";
 import { analyzeRequest } from "../services/api.js";
+import {
+  buildPdfFilename,
+  buildWrittenScopeConfirmationDraft,
+  exportBriefToPdf,
+  isManuallyEdited,
+} from "../utils/index.js";
 
 const MAX_REQUEST_CHARS = 20000;
 const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_DATA === "true";
@@ -134,7 +140,19 @@ export default function HomePage() {
       if (!target) return prev;
 
       const updatedQuestions = prev.prioritised_questions.map((q) =>
-        q.id === questionId ? { ...q, ...updates } : q
+        q.id === questionId
+          ? {
+              ...q,
+              ...updates,
+              edit_provenance: {
+                source: "manual_edit",
+                edited_at: now,
+                edited_by: "reviewer",
+                previous_value: target.question,
+                note: "Edited clarification question in review workspace.",
+              },
+            }
+          : q
       );
 
       const newHistory = [...prev.provenance.edit_history];
@@ -186,7 +204,7 @@ export default function HomePage() {
         });
       }
 
-      return {
+      const nextAnalysis = {
         ...prev,
         structured_brief: {
           ...prev.structured_brief,
@@ -210,6 +228,25 @@ export default function HomePage() {
           edit_history: newHistory,
         },
       };
+
+      // Keep unedited draft scope confirmation in sync with the latest edited brief.
+      const currentSignOff = nextAnalysis.structured_brief.written_scope_confirmation;
+      if (
+        sectionKey !== "written_scope_confirmation" &&
+        currentSignOff &&
+        currentSignOff.status !== "To be confirmed" &&
+        !isManuallyEdited(currentSignOff)
+      ) {
+        nextAnalysis.structured_brief = {
+          ...nextAnalysis.structured_brief,
+          written_scope_confirmation: {
+            ...currentSignOff,
+            value: buildWrittenScopeConfirmationDraft(nextAnalysis),
+          },
+        };
+      }
+
+      return nextAnalysis;
     });
   }
 
@@ -225,6 +262,25 @@ export default function HomePage() {
         ),
       };
     });
+  }
+
+  function handleExportPdf() {
+    if (!analysis) {
+      throw new Error("No analysis is loaded to export.");
+    }
+    const trimmedLabel = clientLabel.trim();
+    const filename = buildPdfFilename(
+      trimmedLabel && !analysis.metadata?.client_label
+        ? {
+            ...analysis,
+            metadata: {
+              ...(analysis.metadata || {}),
+              client_label: trimmedLabel,
+            },
+          }
+        : analysis
+    );
+    return exportBriefToPdf(analysis, { filename });
   }
 
   function handleNewRequest() {
@@ -275,7 +331,7 @@ export default function HomePage() {
           onUpdateBriefSection={handleUpdateBriefSection}
           onToggleDeliverable={handleToggleDeliverable}
           onCopy={undefined}
-          onExportPdf={null}
+          onExportPdf={handleExportPdf}
         />
       )}
     </div>

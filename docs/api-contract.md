@@ -61,7 +61,7 @@ All API errors return:
 - `422` (`VALIDATION_ERROR`): Schema or payload validation error.
 - `501` (`NOT_IMPLEMENTED`): Downstream `ClarifyLoop` or `BriefBuilder` dependency is not yet implemented.
 - `502` (`AI_PROVIDER_ERROR` / `AI_VALIDATION_ERROR` / `AI_ENGINE_ERROR`): Upstream Gemini call failed or returned invalid structured output.
-- `503` (`AI_CONFIGURATION_ERROR`): Missing or invalid `GEMINI_API_KEY` / `GEMINI_MODEL`.
+- `503` (`AI_CONFIGURATION_ERROR` / `AI_SERVICE_UNAVAILABLE`): Missing/invalid `GEMINI_API_KEY` or `GEMINI_MODEL`, or Gemini remained temporarily unavailable after bounded retries.
 - `500` (`INTERNAL_SERVER_ERROR`): Unexpected server error (sanitized).
 
 ### Response Body `200 OK` (`AnalyzeResponse`)
@@ -82,7 +82,7 @@ All API errors return:
 | `structured_brief` | `StructuredBrief` | All 12 editable brief sections (see below) |
 | `confirmed_deliverables` | `DeliverableItem[]` | Deliverables linked strictly to `Confirmed` requirements |
 | `pending_decisions` | `PendingDecisionItem[]` | Unresolved `Unclear`/`Missing` decisions |
-| `unsupported_candidates` | `UnsupportedCandidateReview[]` | *(Backward-compatible addition, defaults to `[]`)* Extraction/evidence failures where AI-cited quotes failed grounding; never promoted to confirmed scope and never misclassified as `Missing` |
+| `unsupported_candidates` | `UnsupportedCandidateReview[]` | *(Backward-compatible addition, defaults to `[]`)* Extraction/evidence failures (`unsupported_quote_candidate`, `partial_unmatched_quote`, `invalid_empty_description`) where AI-cited quotes failed grounding or descriptions were empty; never promoted to confirmed scope and never misclassified as `Missing` |
 | `unresolved_contradictions` | `UnresolvedContradictionReview[]` | *(Backward-compatible addition, defaults to `[]`)* Potential conflicts with 0 or 1 linked requirement IDs preserved without inventing unrelated links |
 | `requirement_components` | `Record<string, string[]>` | *(Backward-compatible addition, defaults to `{}`)* Mapping from requirement ID to associated project component names |
 | `provenance` | `AnalysisProvenance` | `analysis_id`, `generated_at`, `model_version`, `original_request_sha256`, `input_treated_as_untrusted`, `manual_edits_present`, `last_edited_at`, `edit_history` |

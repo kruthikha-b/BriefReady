@@ -66,7 +66,7 @@ export function buildBriefPdfDocument(analysis, { jsPDFClass = jsPDF } = {}) {
   };
 
   const writeHeading = (text) => {
-    ensureSpace(34);
+    ensureSpace(48);
     y += 10;
     writeLines(text, { size: 12, style: "bold", color: [15, 23, 42], lineHeight: 16 });
     doc.setDrawColor(203, 213, 225);
@@ -207,8 +207,60 @@ export function buildBriefPdfDocument(analysis, { jsPDFClass = jsPDF } = {}) {
     lineHeight: 13,
   });
 
+  // Original Source Evidence & Request Provenance (immutable quotes preserved verbatim)
+  const groundedRequirements = (
+    Array.isArray(analysis.requirements) ? analysis.requirements : []
+  ).filter((r) => Array.isArray(r.evidence) && r.evidence.length > 0);
+  const prov = analysis?.provenance || {};
+
+  if (groundedRequirements.length > 0 || prov.original_request_sha256 || prov.analysis_id) {
+    writeHeading("Original Source Evidence & Provenance");
+    if (prov.analysis_id || prov.model_version) {
+      const metaParts = [];
+      if (prov.analysis_id) metaParts.push(`Analysis ID: ${prov.analysis_id}`);
+      if (prov.model_version) metaParts.push(`Model: ${prov.model_version}`);
+      writeLines(metaParts.join(" | "), { size: 8.5, color: [71, 85, 105], lineHeight: 12 });
+    }
+    if (prov.original_request_sha256) {
+      writeLines(`Original Request SHA-256: ${prov.original_request_sha256}`, {
+        size: 8,
+        color: [71, 85, 105],
+        lineHeight: 11,
+      });
+    }
+    if (groundedRequirements.length > 0) {
+      writeLines(
+        "Note: Exact quotation matching verifies string presence only and does not prove semantic correctness.",
+        { size: 8, style: "italic", color: [100, 116, 139], lineHeight: 11 }
+      );
+      y += 3;
+      for (const req of groundedRequirements) {
+        const matchLabel = req.verification?.quote_matched_exactly
+          ? "exact quote match"
+          : "quote unverified";
+        const semanticLabel = req.verification?.semantic_verified
+          ? "semantic verified"
+          : "semantic unverified";
+        writeLines(
+          `${req.id} [${req.status}] (${getSectionLabel(req.category)}) — ${matchLabel}; ${semanticLabel}`,
+          { size: 8.5, style: "bold", color: [30, 41, 59], lineHeight: 12 }
+        );
+        for (const ev of req.evidence) {
+          const loc = ev.line_number ? `Line ${ev.line_number} [${ev.start_char}-${ev.end_char}]` : `[${ev.start_char}-${ev.end_char}]`;
+          writeLines(`${loc}: "${ev.quote}"`, {
+            size: 8.5,
+            color: [71, 85, 105],
+            lineHeight: 11.5,
+            indent: 10,
+          });
+        }
+        y += 2;
+      }
+    }
+  }
+
   // Provenance summary
-  const history = analysis?.provenance?.edit_history || [];
+  const history = prov.edit_history || [];
   if (history.length > 0) {
     writeHeading(`Manual Edit Provenance (${history.length})`);
     for (const entry of history) {

@@ -672,7 +672,7 @@ def test_missing_or_placeholder_api_key_raises_config_error() -> None:
         GeminiStructuredClient(settings=Settings(gemini_api_key="your-gemini-api-key-here"))
 
 
-def test_transient_errors_retry_bounded_and_never_leak_key() -> None:
+def test_transient_errors_retry_bounded_and_never_leak_key(caplog: pytest.LogCaptureFixture) -> None:
     class _TransientError(Exception):
         code = 503
 
@@ -680,14 +680,85 @@ def test_transient_errors_retry_bounded_and_never_leak_key() -> None:
     client, fake_models = _make_mock_client(
         [_TransientError(f"backend busy key={secret}"), _TransientError(f"still busy key={secret}"), _TransientError(f"down key={secret}")],
         api_key=secret,
-        max_retries=2,
+        max_retries=5,  # capped internally to 2 additional attempts
     )
+    with caplog.at_level("WARNING", logger="app.ai.client"):
+        with pytest.raises(AIProviderError) as exc_info:
+            classify_project("Need a dashboard.", client=client)
+
+    assert len(fake_models.calls) == 3  # initial + max 2 retries
+    assert exc_info.value.is_transient is True
+    assert exc_info.value.status_code == 503
+    assert "temporarily unavailable" in str(exc_info.value).lower()
+    assert secret not in str(exc_info.value)
+    assert secret not in caplog.text
+    assert "[REDACTED]" in caplog.text
+    assert "gemini-2.5-flash" in caplog.text
+    assert "status=503" in caplog.text
+    assert "attempt=3/3" in caplog.text
+
+
+def test_503_then_success_retries_with_exponential_backoff_and_jitter(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class _UnavailableError(Exception):
+        code = 503
+
+    secret = "secret-retry-key-987"
+    sleeps: List[float] = []
+    fake_models = _FakeModels(
+        [
+            _UnavailableError(f"This model is currently experiencing high demand key={secret}"),
+            _UnavailableError("Temporary 503 again"),
+            _json_response(
+                {
+                    "project_types": ["Website Development"],
+                    "is_hybrid": False,
+                    "components": [
+                        {
+                            "name": "Website Development",
+                            "confidence": 0.92,
+                            "supporting_quotes": ["company website"],
+                        }
+                    ],
+                }
+            ),
+        ]
+    )
+    client = GeminiStructuredClient(
+        api_key=secret,
+        model_name="gemini-3.5-flash-lite",
+        max_retries=2,
+        retry_backoff_seconds=0.5,
+        sdk_client=SimpleNamespace(models=fake_models),
+        sleep_fn=sleeps.append,
+        jitter_fn=lambda low, high: (low + high) / 2.0,  # deterministic 25% jitter
+    )
+
+    with caplog.at_level("WARNING", logger="app.ai.client"):
+        project_types, _, _, _ = classify_project("Need a company website.", client=client)
+
+    assert project_types == ["Website Development"]
+    assert len(fake_models.calls) == 3
+    # attempt 0: base=0.5 + jitter=0.125 = 0.625; attempt 1: base=1.0 + jitter=0.25 = 1.25
+    assert sleeps == [pytest.approx(0.625), pytest.approx(1.25)]
+    assert secret not in caplog.text
+    assert "gemini-3.5-flash-lite" in caplog.text
+    assert "status=503" in caplog.text
+
+
+@pytest.mark.parametrize("error_code", [400, 401, 403, 404])
+def test_permanent_errors_do_not_retry(error_code: int) -> None:
+    class _PermanentError(Exception):
+        code = error_code
+
+    client, fake_models = _make_mock_client([_PermanentError("permanent failure")], max_retries=2)
     with pytest.raises(AIProviderError) as exc_info:
         classify_project("Need a dashboard.", client=client)
 
-    assert len(fake_models.calls) == 3  # initial + 2 retries
-    assert secret not in str(exc_info.value)
-    assert "[REDACTED]" in str(exc_info.value)
+    assert len(fake_models.calls) == 1
+    assert exc_info.value.is_transient is False
+    assert exc_info.value.status_code == error_code
 
 
 def test_auth_error_does_not_retry() -> None:
@@ -698,6 +769,7 @@ def test_auth_error_does_not_retry() -> None:
     with pytest.raises(AIProviderError):
         classify_project("Need a dashboard.", client=client)
 
+    # Verify 401/403 non-retryable auth behavior remains covered alongside parametrized test.
     assert len(fake_models.calls) == 1
 
 
@@ -962,3 +1034,224 @@ def test_fabricated_or_altered_quotes_are_never_fuzzy_matched(bad_quote: str) ->
     assert diag.cited_quotes == [bad_quote]
     assert diag.promoted_to_confirmed is False
     assert "not classified as missing" in diag.reason.lower()
+
+
+# ---------------------------------------------------------------------------
+# Regression tests: empty descriptions, duplicates, retries, and ceramics flow
+# ---------------------------------------------------------------------------
+
+
+def test_reproduces_13_empty_descriptions_without_losing_valid_requirements() -> None:
+    request_text = (
+        "We need an online storefront for our handmade ceramics shop so customers can browse products, "
+        "filter by category, and pay with Stripe checkout.\n"
+        "We also need an internal web dashboard where our team can update stock levels and view monthly sales totals.\n"
+        "It must look clean and modern, and feel fast on mobile."
+    )
+    dims = build_applicable_dimensions(["E-Commerce", "Dashboard & Analytics"])
+
+    # 11 valid requirements (indices 0..10) + 13 empty-description items (indices 11..23)
+    valid_reqs = [
+        {
+            "category": "objectives",
+            "description": "Launch an online storefront for handmade ceramics.",
+            "status": "Confirmed",
+            "supporting_quotes": ["online storefront for our handmade ceramics shop"],
+        },
+        {
+            "category": "features",
+            "description": "Allow customers to browse products.",
+            "status": "Confirmed",
+            "supporting_quotes": ["browse products"],
+        },
+        {
+            "category": "features",
+            "description": "Allow customers to filter products by category.",
+            "status": "Confirmed",
+            "supporting_quotes": ["filter by category"],
+        },
+        {
+            "category": "payment_tax_checkout",
+            "description": "Accept payments via Stripe checkout.",
+            "status": "Confirmed",
+            "supporting_quotes": ["pay with Stripe checkout"],
+        },
+        {
+            "category": "features",
+            "description": "Provide an internal inventory dashboard to update stock levels.",
+            "status": "Confirmed",
+            "supporting_quotes": ["internal web dashboard where our team can update stock levels"],
+        },
+        {
+            "category": "metrics_kpis",
+            "description": "View monthly sales totals in the internal dashboard.",
+            "status": "Confirmed",
+            "supporting_quotes": ["view monthly sales totals"],
+        },
+        {
+            "category": "constraints",
+            "description": "Design must look clean and modern.",
+            "status": "Unclear",
+            "supporting_quotes": ["look clean and modern"],
+            "ambiguity_reason": "Subjective visual description without references.",
+        },
+        {
+            "category": "constraints",
+            "description": "Must feel fast on mobile devices.",
+            "status": "Unclear",
+            "supporting_quotes": ["feel fast on mobile"],
+            "ambiguity_reason": "No measurable performance threshold provided.",
+        },
+        {
+            "category": "scope",
+            "description": "Includes storefront and internal dashboard components.",
+            "status": "Confirmed",
+            "supporting_quotes": ["online storefront"],
+        },
+        {
+            "category": "catalog_inventory",
+            "description": "Team must be able to update stock levels.",
+            "status": "Confirmed",
+            "supporting_quotes": ["update stock levels"],
+        },
+        {
+            "category": "data_sources_pipelines",
+            "description": "Internal sales totals reporting required.",
+            "status": "Confirmed",
+            "supporting_quotes": ["monthly sales totals"],
+        },
+    ]
+    empty_reqs = [
+        {
+            "category": dims[i % len(dims)].key,
+            "description": "" if i % 2 == 0 else "   ",
+            "status": "Missing" if i != 12 else "Confirmed",
+            "supporting_quotes": ["online storefront"] if i == 12 else [],
+        }
+        for i in range(13)
+    ]
+    assert len(valid_reqs) + len(empty_reqs) == 24
+
+    client, fake_models = _make_mock_client(
+        [_json_response({"requirements": valid_reqs + empty_reqs, "potential_contradictions": []})]
+    )
+
+    bundle = extract_requirements_bundle(request_text, dims, client=client)
+    # Verify 401/403 non-retryable auth behavior remains covered alongside parametrized test.
+    assert len(fake_models.calls) == 1
+
+    # Valid requirements were preserved without losing grounded items.
+    confirmed = [r for r in bundle.requirements if r.status == "Confirmed"]
+    assert len(confirmed) == 9
+    assert all(r.description.strip() for r in bundle.requirements)
+
+    # All 13 empty-description items are preserved as diagnostics (never fabricated, never promoted).
+    empty_diags = [d for d in bundle.unsupported_candidates if d.diagnostic_type == "invalid_empty_description"]
+    assert len(empty_diags) == 13
+    assert all(d.promoted_to_confirmed is False for d in empty_diags)
+    assert all(d.description == "" for d in empty_diags)
+    # Preserved original supporting quotes on the invalid Confirmed item (index 12 -> 2nd empty item).
+    assert any(d.cited_quotes == ["online storefront"] for d in empty_diags)
+
+    # Strict Pydantic schema MUST still reject blank descriptions directly.
+    with pytest.raises(Exception):
+        CandidateExtractionOutput.model_validate({"requirements": empty_reqs[:1]})
+
+
+def test_empty_requirements_list_is_handled_cleanly() -> None:
+    dims = build_applicable_dimensions(["Website Development"])
+    client, _ = _make_mock_client([_json_response({"requirements": [], "potential_contradictions": []})])
+
+    bundle = extract_requirements_bundle("Hello, I need help with something.", dims, client=client)
+    assert bundle.unsupported_candidates == []
+    assert all(r.status == "Missing" for r in bundle.requirements)
+
+
+def test_duplicate_candidate_requirements_are_deduplicated_and_components_merged() -> None:
+    request_text = "Build an online storefront with Stripe checkout."
+    dims = build_applicable_dimensions(["E-Commerce", "Website Development"])
+    client, _ = _make_mock_client(
+        [
+            _json_response(
+                {
+                    "requirements": [
+                        {
+                            "category": "features",
+                            "description": "Accept payments via Stripe checkout.",
+                            "status": "Confirmed",
+                            "supporting_quotes": ["Stripe checkout"],
+                            "component_names": ["E-Commerce"],
+                        },
+                        {
+                            "category": "features",
+                            "description": "Accept   payments via Stripe checkout.",
+                            "status": "Confirmed",
+                            "supporting_quotes": ["Stripe checkout"],
+                            "component_names": ["Website Development"],
+                        },
+                    ],
+                    "potential_contradictions": [],
+                }
+            )
+        ]
+    )
+
+    bundle = extract_requirements_bundle(request_text, dims, client=client)
+    feat_items = [r for r in bundle.requirements if r.category == "features"]
+    assert len(feat_items) == 1
+    assert set(bundle.requirement_components[feat_items[0].id]) == {"E-Commerce", "Website Development"}
+
+
+def test_extraction_recovers_after_single_malformed_json_retry() -> None:
+    request_text = "Build an online storefront with Stripe checkout."
+    dims = build_applicable_dimensions(["E-Commerce"])
+    client, fake_models = _make_mock_client(
+        [
+            SimpleNamespace(text="{not-valid-json", parsed=None),
+            _json_response(
+                {
+                    "requirements": [
+                        {
+                            "category": "features",
+                            "description": "Include Stripe checkout.",
+                            "status": "Confirmed",
+                            "supporting_quotes": ["Stripe checkout"],
+                        }
+                    ],
+                    "potential_contradictions": [],
+                }
+            ),
+        ],
+        max_retries=2,
+    )
+
+    bundle = extract_requirements_bundle(request_text, dims, client=client)
+    assert len(fake_models.calls) == 2
+    assert any(r.category == "features" and r.status == "Confirmed" for r in bundle.requirements)
+
+
+def test_extraction_top_level_invalid_shape_retries_once_then_raises() -> None:
+    dims = build_applicable_dimensions(["E-Commerce"])
+    client, fake_models = _make_mock_client(
+        [
+            _json_response({"requirements": "not-a-list"}),
+            _json_response({"requirements": "still-not-a-list"}),
+        ],
+        max_retries=2,
+    )
+
+    with pytest.raises(AIValidationError):
+        extract_requirements_bundle("Build a store.", dims, client=client)
+    assert len(fake_models.calls) == 2
+
+
+def test_extraction_prompt_forbids_empty_and_placeholder_items() -> None:
+    from app.ai.prompts import EXTRACTION_SYSTEM_INSTRUCTION
+
+    dims = build_applicable_dimensions(["E-Commerce"])
+    prompt = build_extraction_prompt("Build a ceramics store.", dims)
+    assert "non-empty description" in EXTRACTION_SYSTEM_INSTRUCTION.lower()
+    assert "empty requirements list" in EXTRACTION_SYSTEM_INSTRUCTION.lower()
+    assert "do not create placeholder missing items" in prompt.lower()
+    assert "requirements=[]" in prompt.lower()
+

@@ -298,9 +298,11 @@ class UnsupportedCandidateReview(BaseModel):
     """
 
     id: str
-    diagnostic_type: Literal["unsupported_quote_candidate", "partial_unmatched_quote"] = (
-        "unsupported_quote_candidate"
-    )
+    diagnostic_type: Literal[
+        "unsupported_quote_candidate",
+        "partial_unmatched_quote",
+        "invalid_empty_description",
+    ] = "unsupported_quote_candidate"
     category: str
     description: str
     original_status: RequirementStatus

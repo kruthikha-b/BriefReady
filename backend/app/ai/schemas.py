@@ -7,7 +7,7 @@ so the model cannot fabricate source positions or mark evidence as verified.
 
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas import (
     ApplicableDimension,
@@ -83,6 +83,13 @@ class CandidateRequirement(BaseModel):
         description="Brief note describing what must be clarified for Unclear or Missing items.",
     )
 
+    @field_validator("description")
+    @classmethod
+    def ensure_description_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("description must not be empty or whitespace only")
+        return value
+
 
 class CandidateContradiction(BaseModel):
     """Potential contradiction surfaced by AI for downstream deterministic validation."""
@@ -114,9 +121,11 @@ class UnsupportedCandidateDiagnostic(BaseModel):
     """
 
     id: str
-    diagnostic_type: Literal["unsupported_quote_candidate", "partial_unmatched_quote"] = (
-        "unsupported_quote_candidate"
-    )
+    diagnostic_type: Literal[
+        "unsupported_quote_candidate",
+        "partial_unmatched_quote",
+        "invalid_empty_description",
+    ] = "unsupported_quote_candidate"
     category: str
     description: str
     original_status: RequirementStatus
