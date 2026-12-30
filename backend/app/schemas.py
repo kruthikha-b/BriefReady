@@ -168,6 +168,10 @@ class ReadinessAssessment(BaseModel):
     score: float = Field(..., ge=0.0, le=100.0)
     level: ReadinessLevel
     basis: str = "Requirement completeness across applicable dimensions"
+    reasoning: str = Field(
+        default="",
+        description="Human-readable explanation of the readiness calculation and caveats.",
+    )
     breakdown: List[ReadinessBreakdownItem] = Field(default_factory=list)
 
 
@@ -286,6 +290,45 @@ class AnalysisProvenance(BaseModel):
     edit_history: List[EditLogEntry] = Field(default_factory=list)
 
 
+class UnsupportedCandidateReview(BaseModel):
+    """Backward-compatible review record for AI candidates failing quote grounding.
+
+    Items here are extraction/evidence failures (NOT Missing decisions) and must
+    never be promoted to confirmed scope.
+    """
+
+    id: str
+    diagnostic_type: Literal["unsupported_quote_candidate", "partial_unmatched_quote"] = (
+        "unsupported_quote_candidate"
+    )
+    category: str
+    description: str
+    original_status: RequirementStatus
+    cited_quotes: List[str] = Field(default_factory=list)
+    component_names: List[str] = Field(default_factory=list)
+    reason: str
+    promoted_to_confirmed: Literal[False] = False
+
+
+class UnresolvedContradictionReview(BaseModel):
+    """Backward-compatible review record for potential conflicts without >=2 linked requirements.
+
+    Preserves supporting evidence and 0 or 1 genuinely associated requirement IDs
+    without inventing unrelated requirement links.
+    """
+
+    id: str
+    description: str
+    severity: SeverityLevel = "Medium"
+    requirement_categories: List[str] = Field(default_factory=list)
+    linked_requirement_ids: List[str] = Field(default_factory=list)
+    evidence: List[EvidenceQuote] = Field(default_factory=list)
+    unmatched_quotes: List[str] = Field(default_factory=list)
+    verified: Literal[False] = False
+    resolution_status: Literal["Unresolved Candidate"] = "Unresolved Candidate"
+    reason: str
+
+
 class AnalyzeResponse(BaseModel):
     """Shared contract for POST /api/analyze responses and mock fixtures."""
 
@@ -303,6 +346,18 @@ class AnalyzeResponse(BaseModel):
     structured_brief: StructuredBrief
     confirmed_deliverables: List[DeliverableItem] = Field(default_factory=list)
     pending_decisions: List[PendingDecisionItem] = Field(default_factory=list)
+    unsupported_candidates: List[UnsupportedCandidateReview] = Field(
+        default_factory=list,
+        description="Optional review list of AI candidates rejected or trimmed due to ungrounded quotes.",
+    )
+    unresolved_contradictions: List[UnresolvedContradictionReview] = Field(
+        default_factory=list,
+        description="Optional review list of potential contradictions that could not be linked to >=2 requirements.",
+    )
+    requirement_components: Dict[str, List[str]] = Field(
+        default_factory=dict,
+        description="Optional mapping from requirement ID to associated project component names.",
+    )
     provenance: AnalysisProvenance
     metadata: Dict[str, str] = Field(default_factory=dict)
 
@@ -320,6 +375,27 @@ class AnalyzeResponse(BaseModel):
                 if req.verification.quote_matched_exactly and text[ev.start_char : ev.end_char] != ev.quote:
                     raise ValueError(
                         f"Evidence quote for '{req.id}' claims exact match, but slice [{ev.start_char}:{ev.end_char}] does not equal quote."
+                    )
+
+        for comp in self.components:
+            for ev in comp.evidence:
+                if ev.end_char > len(text):
+                    raise ValueError(
+                        f"Evidence span [{ev.start_char}:{ev.end_char}] for component '{comp.id}' exceeds original_request_text length ({len(text)})."
+                    )
+
+        for conflict in self.contradictions:
+            for ev in conflict.evidence:
+                if ev.end_char > len(text):
+                    raise ValueError(
+                        f"Evidence span [{ev.start_char}:{ev.end_char}] for contradiction '{conflict.id}' exceeds original_request_text length ({len(text)})."
+                    )
+
+        for unresolved in self.unresolved_contradictions:
+            for ev in unresolved.evidence:
+                if ev.end_char > len(text):
+                    raise ValueError(
+                        f"Evidence span [{ev.start_char}:{ev.end_char}] for unresolved contradiction '{unresolved.id}' exceeds original_request_text length ({len(text)})."
                     )
 
         for deliverable in self.confirmed_deliverables:
