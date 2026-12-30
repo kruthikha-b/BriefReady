@@ -447,6 +447,7 @@
     "score": 33.3,
     "level": "Not Ready",
     "basis": "Requirement completeness across applicable dimensions (Confirmed=1.0, Unclear=0.4, Missing=0.0)",
+    "reasoning": "Mock fixture illustrating an incomplete hybrid project with conflicting timeline statements (CON-001) and critical blockers reported independently of readiness.",
     "breakdown": [
       {
         "dimension": "objectives",
@@ -983,6 +984,16 @@
       "question_id": null
     }
   ],
+  "unsupported_candidates": [],
+  "unresolved_contradictions": [],
+  "requirement_components": {
+    "REQ-001": [
+      "E-Commerce Web App"
+    ],
+    "REQ-002": [
+      "Internal Admin Dashboard"
+    ]
+  },
   "provenance": {
     "analysis_id": "mock-analysis-001",
     "generated_at": "2026-12-29T18:00:00Z",

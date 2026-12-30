@@ -7,7 +7,7 @@ so the model cannot fabricate source positions or mark evidence as verified.
 
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas import (
     ApplicableDimension,
@@ -83,6 +83,13 @@ class CandidateRequirement(BaseModel):
         description="Brief note describing what must be clarified for Unclear or Missing items.",
     )
 
+    @field_validator("description")
+    @classmethod
+    def ensure_description_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("description must not be empty or whitespace only")
+        return value
+
 
 class CandidateContradiction(BaseModel):
     """Potential contradiction surfaced by AI for downstream deterministic validation."""
@@ -99,11 +106,34 @@ class CandidateContradiction(BaseModel):
     )
 
 
+class CandidateDimensionAssessment(BaseModel):
+    """Contextual applicability assessment for a predefined or custom dimension."""
+
+    key: str = Field(..., min_length=1, description="Dimension key (snake_case).")
+    label: Optional[str] = Field(default=None, description="Human-readable label for custom dimensions.")
+    applicable: bool = Field(
+        ...,
+        description="True only when this dimension is genuinely relevant to the specific client request.",
+    )
+    required: bool = Field(
+        default=True,
+        description="True when unresolved decisions in this dimension should be tracked and scored.",
+    )
+    reason: str = Field(
+        default="",
+        description="Brief request-specific rationale explaining why this dimension applies or does not apply.",
+    )
+
+
 class CandidateExtractionOutput(BaseModel):
     """Structured JSON output expected from Gemini during requirement extraction."""
 
     requirements: List[CandidateRequirement] = Field(default_factory=list)
     potential_contradictions: List[CandidateContradiction] = Field(default_factory=list)
+    dimension_assessments: List[CandidateDimensionAssessment] = Field(
+        default_factory=list,
+        description="Optional contextual applicability assessments for guideline or custom dimensions.",
+    )
 
 
 class UnsupportedCandidateDiagnostic(BaseModel):
@@ -114,9 +144,11 @@ class UnsupportedCandidateDiagnostic(BaseModel):
     """
 
     id: str
-    diagnostic_type: Literal["unsupported_quote_candidate", "partial_unmatched_quote"] = (
-        "unsupported_quote_candidate"
-    )
+    diagnostic_type: Literal[
+        "unsupported_quote_candidate",
+        "partial_unmatched_quote",
+        "invalid_empty_description",
+    ] = "unsupported_quote_candidate"
     category: str
     description: str
     original_status: RequirementStatus
@@ -157,6 +189,10 @@ class CandidateExtractionResult(BaseModel):
     unsupported_candidates: List[UnsupportedCandidateDiagnostic] = Field(
         default_factory=list,
         description="AI candidates rejected or trimmed due to missing/unmatched verbatim quotes (not Missing decisions).",
+    )
+    effective_dimensions: List[ApplicableDimension] = Field(
+        default_factory=list,
+        description="Contextually refined guideline and custom dimensions for downstream scoring.",
     )
     model_name: str
     requirement_components: dict[str, List[str]] = Field(
