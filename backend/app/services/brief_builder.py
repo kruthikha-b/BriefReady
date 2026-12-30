@@ -310,31 +310,71 @@ def _derive_provenance(items: Sequence[RequirementItem]) -> EditProvenance:
     )
 
 
-def _make_deliverable_title(req: RequirementItem) -> str:
-    """Generate a concise, grounded title from a confirmed requirement description."""
-    desc = " ".join((req.description or "").strip().split()).rstrip(".")
+def _make_deliverable_title(text: str, category: str = "features") -> str:
+    """Generate a clear, untruncated title from a single confirmed requirement clause."""
+    desc = " ".join((text or "").strip().split()).rstrip(".,;:")
     if not desc:
-        return f"Confirmed {_SECTION_LABELS.get(_map_to_section(req.category), 'Deliverable')}"
+        return f"Confirmed {_SECTION_LABELS.get(_map_to_section(category), 'Deliverable')}"
 
-    # Trim leading action verbs only to keep titles crisp without changing meaning.
+    # Trim leading action verbs only to keep titles crisp without losing meaning or truncating.
     trimmed = re.sub(
-        r"^(build|launch|create|develop|implement|provide|include|add|deliver)\s+(an?\s+|the\s+)?",
+        r"^(build|launch|create|develop|implement|provide|include|add|deliver|allow\s+customers\s+to|enable|so\s+customers\s+can)\s+(an?\s+|the\s+)?",
         "",
         desc,
         flags=re.IGNORECASE,
     ).strip()
 
     candidate = trimmed or desc
-    # Stop at the first clause separator if very long.
-    for sep in (" so ", " where ", " enabling ", " supporting ", "; ", ": "):
-        if sep in candidate and candidate.index(sep) >= 12:
-            candidate = candidate[: candidate.index(sep)].strip()
-            break
-
-    words = candidate.split()
-    if len(words) > 9:
-        candidate = " ".join(words[:9]).rstrip(",;:")
     return candidate[0].upper() + candidate[1:]
+
+
+_NON_DELIVERABLE_CLAUSE_PATTERN = re.compile(
+    r"\b(budget|cost|deadline|weeks?|months?|roughly|flexible|modern|clean|fast|scalable|to\s+be\s+confirmed)\b",
+    re.IGNORECASE,
+)
+
+_ACTIONABLE_LIST_INTRO_PATTERN = re.compile(
+    r"^(?P<head>.+?)\s+(?:so\s+customers\s+can|where\s+(?:our\s+)?team\s+can|enabling|allowing\s+users\s+to|for|with)\s+(?P<items>.+)$",
+    re.IGNORECASE,
+)
+
+
+def _split_actionable_deliverables(req: RequirementItem) -> List[Tuple[str, str]]:
+    """Split multi-feature confirmed requirements into individual, non-truncated checklist items.
+
+    Never invents features: only splits explicit comma/'and'-separated lists inside a
+    verified Confirmed requirement description.
+    """
+    desc = _clean_sentence(req.description).rstrip(".")
+    if not desc:
+        return []
+
+    raw_items: List[str] = []
+    intro_match = _ACTIONABLE_LIST_INTRO_PATTERN.match(desc)
+    if intro_match:
+        tail = intro_match.group("items").strip()
+        if "," in tail or " and " in tail.lower():
+            parts = [
+                p.strip(" .,;:")
+                for p in re.split(r",\s*(?:and\s+)?|\s+and\s+", tail)
+                if p.strip(" .,;:")
+            ]
+            # Only split when each part looks like a concrete standalone action/feature.
+            if len(parts) >= 2 and all(len(p.split()) >= 2 and len(p.split()) <= 10 for p in parts):
+                # Exclude vague/non-deliverable fragments.
+                valid_parts = [p for p in parts if not _NON_DELIVERABLE_CLAUSE_PATTERN.search(p)]
+                if len(valid_parts) >= 2:
+                    raw_items = valid_parts
+
+    if not raw_items:
+        return [(_make_deliverable_title(desc, req.category), _clean_sentence(desc))]
+
+    result: List[Tuple[str, str]] = []
+    for part in raw_items:
+        title = _make_deliverable_title(part, req.category)
+        sentence = _clean_sentence(f"{title}")
+        result.append((title, sentence))
+    return result
 
 
 def _build_section(
@@ -526,7 +566,23 @@ def _build_written_scope_confirmation(
         if key in conflicted_sections and sec.status != "Confirmed":
             lines.append(f"- {label}: To be confirmed (conflicting statements must be resolved)")
         elif sec.status == "To be confirmed":
-            lines.append(f"- {label}: To be confirmed")
+            pending_estimate_quotes = [
+                f'"{ev.quote}"'
+                for p in pending_decisions
+                if p.category == key and p.status == "Unclear"
+                for rid in p.requirement_ids
+                if rid in sec.requirement_ids
+                for r in confirmation_pending_reqs
+                if r.id == rid
+                for ev in r.evidence
+            ]
+            if pending_estimate_quotes:
+                preview = "; ".join(dict.fromkeys(pending_estimate_quotes[:2]))
+                lines.append(
+                    f"- {label}: To be confirmed (client-stated context, not a fixed commitment: {preview})"
+                )
+            else:
+                lines.append(f"- {label}: To be confirmed")
         else:
             lines.append(f"- {label} ({sec.status}): {sec.value}")
 
@@ -623,21 +679,28 @@ def build_brief_and_checklists(
                 sections[sec_key] = override
 
     # 2. Build confirmed deliverables checklist (STRICTLY verified Confirmed requirements).
+    #    Split multi-feature items into individual actionable entries and deduplicate titles.
     deliverables: List[DeliverableItem] = []
+    seen_deliverable_keys: Set[str] = set()
     for req in verified_confirmed:
         norm_cat = _normalize_category(req.category)
         if norm_cat not in _DELIVERABLE_CATEGORIES:
             continue
-        deliverables.append(
-            DeliverableItem(
-                id=f"DEL-{len(deliverables) + 1:03d}",
-                title=_make_deliverable_title(req),
-                description=_clean_sentence(req.description),
-                requirement_ids=[req.id],
-                status="Confirmed",
-                edit_provenance=req.edit_provenance.model_copy(),
+        for title, description in _split_actionable_deliverables(req):
+            dedup_key = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+            if not dedup_key or dedup_key in seen_deliverable_keys:
+                continue
+            seen_deliverable_keys.add(dedup_key)
+            deliverables.append(
+                DeliverableItem(
+                    id=f"DEL-{len(deliverables) + 1:03d}",
+                    title=title,
+                    description=description,
+                    requirement_ids=[req.id],
+                    status="Confirmed",
+                    edit_provenance=req.edit_provenance.model_copy(),
+                )
             )
-        )
 
     # 3. Build separate pending decisions list (Unclear, Missing, conflicted, or unverified).
     pending_decisions: List[PendingDecisionItem] = []
@@ -660,6 +723,12 @@ def build_brief_and_checklists(
                     else "Not specified in the original client request."
                 )
             )
+            if req.status == "Unclear" and req.evidence:
+                quote_snippet = req.evidence[0].quote.strip()
+                if quote_snippet and quote_snippet.lower() not in reason.lower():
+                    reason = (
+                        f'Client-stated context (not confirmed): "{quote_snippet}". {reason}'
+                    )
         pending_decisions.append(
             PendingDecisionItem(
                 id=f"PND-{len(pending_decisions) + 1:03d}",
@@ -717,7 +786,7 @@ def build_brief_and_checklists(
             deliverables=deliverables,
             pending_decisions=pending_decisions,
             confirmation_confirmed_reqs=confirmed_by_section["written_scope_confirmation"],
-            confirmation_pending_reqs=pending_by_section["written_scope_confirmation"],
+            confirmation_pending_reqs=pending_reqs,
             project_types=project_types,
             conflicted_sections=conflicted_sections,
             has_manual_edits=has_manual_edits,

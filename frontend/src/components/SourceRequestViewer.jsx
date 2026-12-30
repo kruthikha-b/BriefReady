@@ -161,13 +161,12 @@ export default function SourceRequestViewer({
           });
         });
         summary = {
-          badge: req.id,
-          title: formatCategoryLabel(req.category),
-          count: req.evidence.length,
+          badge: formatCategoryLabel(req.category),
+          title: `${req.evidence.length} source ${req.evidence.length === 1 ? "quote" : "quotes"}`,
           tone: "indigo",
           spanHint:
-            focusIdx !== null && req.evidence[focusIdx]
-              ? `chars ${req.evidence[focusIdx].start_char}–${req.evidence[focusIdx].end_char}`
+            focusIdx !== null && req.evidence[focusIdx]?.line_number
+              ? `Line ${req.evidence[focusIdx].line_number}`
               : null,
         };
       }
@@ -189,9 +188,8 @@ export default function SourceRequestViewer({
           });
         });
         summary = {
-          badge: con.id,
-          title: "Conflicting statements",
-          count: con.evidence.length,
+          badge: "Conflicting statements",
+          title: `${con.evidence.length} quotes highlighted`,
           tone: "rose",
           spanHint: null,
         };
@@ -228,7 +226,7 @@ export default function SourceRequestViewer({
   return (
     <section
       aria-label="Original client request"
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="flex max-h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
@@ -271,11 +269,8 @@ export default function SourceRequestViewer({
         >
           <div className="min-w-0 truncate">
             <span className="font-semibold">{activeSummary.badge}</span>{" "}
-            <span>{activeSummary.title}</span>
-            <span className="opacity-75">
-              {" "}
-              · {activeSummary.count}{" "}
-              {activeSummary.count === 1 ? "quote" : "quotes"}
+            <span className="opacity-80">
+              · {activeSummary.title}
               {activeSummary.spanHint ? ` · ${activeSummary.spanHint}` : ""}
             </span>
           </div>
@@ -297,8 +292,8 @@ export default function SourceRequestViewer({
         </div>
       )}
 
-      {/* Verbatim numbered lines */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3 font-mono text-[13px] leading-6 text-slate-800">
+      {/* Verbatim numbered lines (scrolls only when content exceeds max height) */}
+      <div className="min-h-0 overflow-y-auto px-2 py-3 text-[13px] leading-6 text-slate-800">
         {lines.map((line) => {
           const segments = buildLineSegments(
             line.start,

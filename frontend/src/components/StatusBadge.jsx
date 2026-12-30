@@ -68,12 +68,10 @@ const DOT_STYLES = {
   indigo: "bg-indigo-600",
 };
 
+import { getSectionLabel } from "../utils/briefFormatters.js";
+
 export function formatCategoryLabel(category) {
-  if (!category) return "General";
-  return category
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  return getSectionLabel(category);
 }
 
 export default function StatusBadge({

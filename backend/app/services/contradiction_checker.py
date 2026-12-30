@@ -77,6 +77,53 @@ _DURATION_PATTERN = re.compile(
 
 _PHASE_MARKER_PATTERN = re.compile(r"\b(phase\s*\d+|milestone\s*\d+|sprint\s*\d+|mvp|v\d+)\b", re.IGNORECASE)
 
+_CONDITIONAL_EXTENSION_PATTERN = re.compile(
+    r"\b("
+    r"though\s+(?:we\s+)?can\s+take|however\s+(?:we\s+)?can\s+take|"
+    r"okay\s+if|ok\s+if|if\s+needed|if\s+required|"
+    r"if\s+[^.,;]{1,50}\b(?:need|needs|require|requires|take|takes)\b|"
+    r"unless\b|depending\s+on|subject\s+to|in\s+case|provided\s+that|"
+    r"extra\s+work|extension|contingency|buffer|preferred|ideally|"
+    r"flexible\s+(?:up\s+to|if|depending)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_HARD_COMMITMENT_PATTERN = re.compile(
+    r"\b(must\s+be\s+delivered|strict\b|hard\s+(?:budget|cap|deadline|limit)|"
+    r"maximum\s+budget|cannot\s+exceed|non-negotiable|no\s+later\s+than)\b",
+    re.IGNORECASE,
+)
+
+_REVISION_CONFLICT_PATTERN = re.compile(r"\bactually\b", re.IGNORECASE)
+
+
+def is_conditional_alternative_statement(text: str) -> bool:
+    """Return True when text expresses a conditional extension or flexible preference."""
+    if not text:
+        return False
+    if _REVISION_CONFLICT_PATTERN.search(text):
+        return False
+    return bool(_CONDITIONAL_EXTENSION_PATTERN.search(text))
+
+
+def is_conditional_alternative_pair(text_a: str, text_b: str) -> bool:
+    """Return True when two statements represent a target + conditional extension, not a hard conflict."""
+    combined = f"{text_a} {text_b}"
+    if _REVISION_CONFLICT_PATTERN.search(combined):
+        return False
+    # If BOTH sides state hard/mandatory commitments, treat as a genuine contradiction.
+    if _HARD_COMMITMENT_PATTERN.search(text_a) and _HARD_COMMITMENT_PATTERN.search(text_b):
+        return False
+    # If a strict/hard cap directly opposes another statement without a shared conditional clause, keep flagged.
+    if _HARD_COMMITMENT_PATTERN.search(text_a) and not _CONDITIONAL_EXTENSION_PATTERN.search(text_a):
+        if _HARD_COMMITMENT_PATTERN.search(text_b):
+            return False
+    return bool(
+        _CONDITIONAL_EXTENSION_PATTERN.search(text_a)
+        or _CONDITIONAL_EXTENSION_PATTERN.search(text_b)
+    )
+
 _MONTH_NAMES = (
     "january|february|march|april|may|june|july|august|september|october|november|december|"
     "jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec"
@@ -294,6 +341,8 @@ def _detect_deterministic_conflicts(
             phases_a, phases_b = _extract_phase_markers(ta), _extract_phase_markers(tb)
             if phases_a and phases_b and phases_a != phases_b:
                 continue
+            if is_conditional_alternative_pair(ta, tb):
+                continue
 
             dur_a, dur_b = _extract_durations(ta), _extract_durations(tb)
             if dur_a and dur_b:
@@ -328,6 +377,10 @@ def _detect_deterministic_conflicts(
                 continue
             # Avoid comparing recurring operational costs (e.g., $500/mo) with one-time build budgets.
             if bool(_RECURRING_COST_PATTERN.search(ta)) != bool(_RECURRING_COST_PATTERN.search(tb)):
+                continue
+            if is_conditional_alternative_pair(ta, tb) and not (
+                _HARD_COMMITMENT_PATTERN.search(ta) or _HARD_COMMITMENT_PATTERN.search(tb)
+            ):
                 continue
             money_a, money_b = _extract_money_values(ta), _extract_money_values(tb)
             if money_a and money_b:
@@ -390,7 +443,9 @@ def process_contradictions(
     unresolved: List[UnresolvedContradictionReview] = []
     seen_pairs: Set[Tuple[str, ...]] = set()
     conflict_notes: Dict[str, List[str]] = {}
+    conditional_notes: Dict[str, List[str]] = {}
     reclassify_ids: Set[str] = set()
+    conditional_reclassify_ids: Set[str] = set()
 
     # 1. Validate AI-surfaced candidate contradictions.
     for cand in candidate_contradictions or []:
@@ -422,6 +477,38 @@ def process_contradictions(
                 valid_req_ids.append(rid)
 
         if len(valid_req_ids) >= 2 and verified_ev:
+            ev_text = " ".join(e.quote for e in verified_ev)
+            linked_cats = {req_by_id[rid].category for rid in valid_req_ids}
+            is_cond_timeline_or_budget = (
+                bool(linked_cats & {"timeline", "budget"})
+                and is_conditional_alternative_statement(ev_text)
+                and not _HARD_COMMITMENT_PATTERN.search(ev_text)
+            )
+            if is_cond_timeline_or_budget and cand.resolution_status != "Resolved":
+                unres_id = f"CON-U{len(unresolved) + 1:03d}"
+                unresolved.append(
+                    UnresolvedContradictionReview(
+                        id=unres_id,
+                        description=cand.description,
+                        severity="Medium",
+                        requirement_categories=sorted(linked_cats),
+                        linked_requirement_ids=valid_req_ids[:1],
+                        evidence=verified_ev,
+                        unmatched_quotes=unmatched_quotes,
+                        verified=False,
+                        resolution_status="Unresolved Candidate",
+                        reason=(
+                            "Conditional alternative / flexible preference (not a hard contradiction): "
+                            "statements express a preferred target with a conditional extension; "
+                            "both statements are preserved and require clarification on extension conditions."
+                        ),
+                    )
+                )
+                for rid in valid_req_ids:
+                    conditional_notes.setdefault(rid, []).append(unres_id)
+                    conditional_reclassify_ids.add(rid)
+                continue
+
             is_verified = bool(all_exact and len(verified_ev) >= 2)
             con_id = f"CON-{len(validated) + 1:03d}"
             item = ContradictionItem(
@@ -513,8 +600,44 @@ def process_contradictions(
 
     for req in requirements:
         con_ids = conflict_notes.get(req.id, [])
-        should_reclassify = req.id in reclassify_ids and req.status == "Confirmed"
-        if not con_ids and not should_reclassify:
+        cond_ids = conditional_notes.get(req.id, [])
+        is_conflict_reclassify = req.id in reclassify_ids and req.status == "Confirmed"
+        is_cond_reclassify = req.id in conditional_reclassify_ids and req.status == "Confirmed"
+        should_reclassify = is_conflict_reclassify or is_cond_reclassify
+
+        # Also annotate grounded conditional-alternative timeline/budget statements clearly without
+        # stamping misleading conflict wording.
+        if not con_ids and not cond_ids and not should_reclassify:
+            if (
+                req.category in ("timeline", "budget")
+                and req.status != "Missing"
+                and req.evidence
+                and is_conditional_alternative_statement(_req_source_text(req))
+            ):
+                flagged_reason = _append_reason(
+                    req.verification.flagged_reason,
+                    "Conditional alternative / flexible preference noted (not a hard contradiction); "
+                    "confirm primary target and extension conditions.",
+                )
+                clarification = req.clarification_needed or (
+                    f"Confirm the primary {req.category} target and exact conditions under which the extension applies."
+                )
+                new_status = "Unclear" if req.status == "Confirmed" else req.status
+                if new_status != req.status:
+                    reclassified.append(req.id)
+                updated_requirements.append(
+                    req.model_copy(
+                        update={
+                            "status": new_status,
+                            "verification": req.verification.model_copy(
+                                update={"flagged_reason": flagged_reason}
+                            ),
+                            "clarification_needed": clarification,
+                            "edit_provenance": req.edit_provenance,
+                        }
+                    )
+                )
+                continue
             updated_requirements.append(req)
             continue
 
@@ -525,10 +648,17 @@ def process_contradictions(
                 flagged_reason,
                 f"Conflict detected requiring client clarification ({', '.join(unique_ids)}).",
             )
+        if cond_ids and not con_ids:
+            unique_cond = list(dict.fromkeys(cond_ids))
+            flagged_reason = _append_reason(
+                flagged_reason,
+                f"Conditional alternative / flexible preference noted ({', '.join(unique_cond)}); "
+                "confirm primary target and extension trigger conditions.",
+            )
 
         new_status = "Unclear" if should_reclassify else req.status
         clarification = req.clarification_needed
-        if should_reclassify:
+        if is_conflict_reclassify:
             reclassified.append(req.id)
             flagged_reason = _append_reason(
                 flagged_reason,
@@ -538,6 +668,16 @@ def process_contradictions(
             clarification = (
                 clarification
                 or f"Resolve conflicting statements for {req.category.replace('_', ' ')} before confirming scope."
+            )
+        elif is_cond_reclassify:
+            reclassified.append(req.id)
+            clarification = (
+                clarification
+                or f"Confirm the preferred {req.category.replace('_', ' ')} target and exact conditions for the extension."
+            )
+        elif cond_ids and not con_ids and not clarification:
+            clarification = (
+                f"Confirm the preferred {req.category.replace('_', ' ')} target and exact conditions for the extension."
             )
 
         updated_requirements.append(

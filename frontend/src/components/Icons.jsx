@@ -290,3 +290,11 @@ export function EyeIcon({ className = "h-4 w-4" }) {
     </svg>
   );
 }
+
+export function ChevronDownIcon({ className = "h-4 w-4" }) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}

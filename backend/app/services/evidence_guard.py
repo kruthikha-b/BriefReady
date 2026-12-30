@@ -12,8 +12,9 @@ Core invariants:
 - Manual edit provenance (edit_provenance) is preserved verbatim.
 """
 
+import re
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from app.schemas import (
     EvidenceQuote,
@@ -26,6 +27,138 @@ from app.schemas import (
 _DEFAULT_NOTE = (
     "Exact quotation matching checks string presence only and does not prove semantic correctness."
 )
+
+_RELEVANCE_STOPWORDS: Set[str] = {
+    "a", "an", "and", "are", "as", "at", "be", "been", "being", "by", "can", "could",
+    "do", "does", "for", "from", "has", "have", "in", "into", "is", "it", "its",
+    "may", "might", "must", "need", "needs", "not", "of", "on", "or", "our", "out",
+    "should", "so", "stated", "such", "that", "the", "their", "them", "then", "there",
+    "these", "this", "to", "using", "via", "was", "we", "were", "will", "with", "would",
+    "your", "include", "included", "including", "require", "required", "requires",
+    "requirement", "client", "project", "application", "system", "platform", "build",
+    "create", "develop", "implement", "support", "provide", "allow", "enable", "make",
+}
+
+_CATEGORY_CUE_TOKENS: Dict[str, Set[str]] = {
+    "budget": {"budget", "cost", "price", "usd", "eur", "gbp", "inr", "dollar", "cap", "flexible", "funding", "fee"},
+    "timeline": {"week", "weeks", "day", "days", "month", "months", "year", "deadline", "launch", "target", "schedule", "asap", "date"},
+    "payment_tax_checkout": {"stripe", "paypal", "checkout", "payment", "pay", "billing", "card", "tax", "refund", "invoice", "usd"},
+    "catalog_inventory": {"stock", "inventory", "catalog", "product", "products", "sku", "category", "variant"},
+    "shipping_fulfillment": {"ship", "shipping", "delivery", "pickup", "fulfill", "fulfil", "carrier", "tracking", "return"},
+    "content_assets": {"photo", "photos", "image", "images", "logo", "copy", "content", "video", "asset", "assets", "brand"},
+    "metrics_kpis": {"sales", "revenue", "churn", "metric", "metrics", "kpi", "total", "totals", "analytics", "active", "conversion"},
+    "responsive_browsers": {"desktop", "mobile", "tablet", "responsive", "browser", "chrome", "safari", "firefox", "edge"},
+    "target_platforms_os": {"ios", "android", "iphone", "ipad", "flutter", "react", "native"},
+    "data_sources_pipelines": {"postgres", "postgresql", "mysql", "mongo", "database", "csv", "sheet", "sheets", "api"},
+}
+
+_MONEY_NUM_PATTERN = re.compile(
+    r"(?:[\$€£₹]\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?)|(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?\s*(?:USD|EUR|GBP|INR)\b",
+    re.IGNORECASE,
+)
+_DURATION_NUM_PATTERN = re.compile(r"\b(\d+(?:\.\d+)?)\s*(days?|weeks?|months?|years?)\b", re.IGNORECASE)
+
+
+def _extract_money_magnitudes(text: str) -> Set[float]:
+    vals: Set[float] = set()
+    for m in _MONEY_NUM_PATTERN.finditer(text or ""):
+        num_str = (m.group(1) or m.group(3) or "").replace(",", "")
+        mult = (m.group(2) or m.group(4) or "").lower()
+        if not num_str:
+            continue
+        try:
+            v = float(num_str)
+        except ValueError:
+            continue
+        if mult == "k":
+            v *= 1000.0
+        elif mult == "m":
+            v *= 1_000_000.0
+        vals.add(round(v, 2))
+    return vals
+
+
+def _extract_duration_pairs(text: str) -> Set[Tuple[float, str]]:
+    pairs: Set[Tuple[float, str]] = set()
+    for m in _DURATION_NUM_PATTERN.finditer(text or ""):
+        try:
+            n = round(float(m.group(1)), 2)
+        except ValueError:
+            continue
+        unit = m.group(2).lower().rstrip("s")
+        pairs.add((n, unit))
+    return pairs
+
+
+def _content_tokens(text: str) -> Set[str]:
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return {w for w in words if len(w) >= 3 and w not in _RELEVANCE_STOPWORDS}
+
+
+def _tokens_match(desc_tok: str, quote_tokens: Set[str]) -> bool:
+    if desc_tok in quote_tokens:
+        return True
+    if len(desc_tok) >= 4:
+        prefix = desc_tok[:4]
+        return any(q.startswith(prefix) or desc_tok.startswith(q[:4]) for q in quote_tokens if len(q) >= 4)
+    return False
+
+
+def _check_evidence_relevance(
+    req: RequirementItem,
+    verified_quotes: Sequence[EvidenceQuote],
+) -> Optional[str]:
+    """Deterministic relevance guard checking whether cited quotes appear to support the claim.
+
+    Does NOT prove semantic correctness; only flags clear numeric or topical mismatches
+    so irrelevant exact quotes cannot carry unsupported claims into confirmed scope.
+    """
+    if req.edit_provenance.source == "manual_edit":
+        return None
+    if not verified_quotes or req.status == "Missing":
+        return None
+    if req.description.startswith("Partially covered by "):
+        return None
+
+    combined_quote = " ".join(ev.quote for ev in verified_quotes)
+    desc = req.description or ""
+
+    # 1. Explicit monetary values asserted in description must appear in cited quotes.
+    desc_money = _extract_money_magnitudes(desc)
+    if desc_money:
+        quote_money = _extract_money_magnitudes(combined_quote)
+        missing_money = desc_money - quote_money
+        if missing_money:
+            return (
+                "Evidence relevance mismatch: requirement description states a monetary figure "
+                "not present in the cited quotation(s); exact string match does not prove semantic support."
+            )
+
+    # 2. Explicit durations asserted in description must appear in cited quotes.
+    desc_durs = _extract_duration_pairs(desc)
+    if desc_durs:
+        quote_durs = _extract_duration_pairs(combined_quote)
+        missing_durs = desc_durs - quote_durs
+        if missing_durs:
+            return (
+                "Evidence relevance mismatch: requirement description states a duration "
+                "not present in the cited quotation(s); exact string match does not prove semantic support."
+            )
+
+    # 3. Lexical / category-cue overlap guard against totally unrelated verbatim quotes.
+    desc_tokens = _content_tokens(desc)
+    quote_tokens = _content_tokens(combined_quote)
+    if len(desc_tokens) >= 3 and quote_tokens:
+        has_token_overlap = any(_tokens_match(tok, quote_tokens) for tok in desc_tokens)
+        cat_cues = _CATEGORY_CUE_TOKENS.get(req.category, set())
+        has_cat_cue = bool(cat_cues and (quote_tokens & cat_cues))
+        if not has_token_overlap and not has_cat_cue:
+            return (
+                "Evidence relevance mismatch: cited quotation matches original text verbatim, "
+                "but shares no key terms with the requirement claim; human semantic review required."
+            )
+
+    return None
 
 
 @dataclass
@@ -412,6 +545,16 @@ def _verify_requirements_internal(
 
         new_status = req.status
         clarification_needed = req.clarification_needed
+        relevance_issue = _check_evidence_relevance(req, verified_quotes)
+        if relevance_issue:
+            flagged_reason = _append_reason(flagged_reason, relevance_issue)
+            if new_status == "Confirmed":
+                new_status = "Unclear"
+                clarification_needed = (
+                    clarification_needed
+                    or "Verify that the cited client wording actually supports this requirement claim."
+                )
+
         if req.status == "Confirmed" and not all_exact:
             new_status = "Unclear"
             flagged_reason = _append_reason(

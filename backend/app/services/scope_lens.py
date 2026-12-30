@@ -15,6 +15,7 @@ Core invariants:
   or probability of success.
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
@@ -59,6 +60,67 @@ HIGH_STAKES_BLOCKER_DIMENSIONS: Set[str] = {
     "timeline",
     "acceptance_criteria",
 }
+
+_OPTIONAL_FEATURE_PATTERN = re.compile(
+    r"\b("
+    r"optional(?:ly)?|nice[- ]to[- ]have|bonus\s+feature|future\s+enhancement|"
+    r"if\s+budget\s+allows|if\s+time\s+permits|would\s+be\s+nice|could\s+also\s+add|"
+    r"optional\s*:|nice\s+to\s+have"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_AESTHETIC_PREFERENCE_PATTERN = re.compile(
+    r"\b("
+    r"modern|clean\s+(?:design|look|ui)|sleek|minimal(?:ist)?|attractive|stylish|"
+    r"pretty|fresh\s+look|visual\s+design|aesthetic|color\s+palette|colour\s+palette|"
+    r"font\s+style|feel\s+modern|look\s+good|nice\s+design|polish"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_HIGH_IMPACT_TERM_PATTERN = re.compile(
+    r"\b("
+    r"deadline|budget|cost|price|payment|checkout|security|compliance|legal|"
+    r"gdpr|pci|hipaa|conflict|contradict|out\s+of\s+scope|must\s+deliver|"
+    r"launch\s+date|no\s+later\s+than|hard\s+cap"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_CONDITIONAL_REASON_PATTERN = re.compile(
+    r"\b(conditional\s+alternative|conditional\s+extension|flexible\s+preference)\b",
+    re.IGNORECASE,
+)
+
+_SEVERITY_RANK: Dict[str, int] = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
+
+
+def is_optional_requirement(req: RequirementItem) -> bool:
+    """Return True when a requirement explicitly represents an optional/nice-to-have item."""
+    if req.status == "Missing":
+        return False
+    desc = req.description or ""
+    if desc.strip().lower().startswith("optional"):
+        return True
+    if _OPTIONAL_FEATURE_PATTERN.search(desc):
+        return True
+    quote_text = " ".join(ev.quote for ev in req.evidence)
+    return bool(_OPTIONAL_FEATURE_PATTERN.search(quote_text))
+
+
+def _is_aesthetic_or_low_impact_preference(req: RequirementItem) -> bool:
+    """Return True for subjective visual/style preferences that should not block clear objectives."""
+    if req.status != "Unclear":
+        return False
+    combined = f"{req.description} {' '.join(ev.quote for ev in req.evidence)}"
+    if _HIGH_IMPACT_TERM_PATTERN.search(combined):
+        return False
+    return bool(_AESTHETIC_PREFERENCE_PATTERN.search(combined))
+
+
+def _is_conditional_unresolved(uncon: UnresolvedContradictionReview) -> bool:
+    return bool(_CONDITIONAL_REASON_PATTERN.search(uncon.reason or ""))
 
 
 @dataclass
@@ -166,8 +228,16 @@ def _build_critical_blockers(
     conflicted_req_ids: Set[str],
 ) -> List[CriticalBlocker]:
     blockers: List[CriticalBlocker] = []
+    seen_blocker_keys: Set[Tuple[str, str]] = set()
+    blocked_req_ids: Set[str] = set()
 
     def _add(requirement_id: Optional[str], category: str, description: str, impact: str) -> None:
+        key = (category, (requirement_id or description[:80].lower()))
+        if key in seen_blocker_keys:
+            return
+        seen_blocker_keys.add(key)
+        if requirement_id:
+            blocked_req_ids.add(requirement_id)
         blockers.append(
             CriticalBlocker(
                 id=f"BLK-{len(blockers) + 1:03d}",
@@ -178,7 +248,7 @@ def _build_critical_blockers(
             )
         )
 
-    # 1. Open Critical/High contradictions.
+    # 1. Open Critical/High contradictions (never duplicate per pair).
     for con in contradictions:
         if con.resolution_status == "Resolved":
             continue
@@ -190,10 +260,11 @@ def _build_critical_blockers(
                 f"Unresolved {con.severity.lower()} contradiction ({con.id}): {con.description}",
                 "Conflicting client statements block reliable scoping and brief confirmation.",
             )
+            blocked_req_ids.update(con.requirement_ids)
 
-    # 2. Critical unresolved contradiction candidates.
+    # 2. Critical unresolved contradiction candidates (skip plain conditional extensions).
     for uncon in unresolved_contradictions:
-        if uncon.severity == "Critical":
+        if uncon.severity == "Critical" and not _is_conditional_unresolved(uncon):
             first_req = uncon.linked_requirement_ids[0] if uncon.linked_requirement_ids else None
             cat = uncon.requirement_categories[0] if uncon.requirement_categories else "contradiction"
             _add(
@@ -202,6 +273,7 @@ def _build_critical_blockers(
                 f"Unresolved critical conflict candidate ({uncon.id}): {uncon.description}",
                 "Potential conflict cannot enter confirmed scope until reviewed by the client.",
             )
+            blocked_req_ids.update(uncon.linked_requirement_ids)
 
     # 3. Unsupported extraction failures that were originally emitted as Confirmed.
     for diag in unsupported_candidates:
@@ -213,7 +285,8 @@ def _build_critical_blockers(
                 "Cannot be promoted to confirmed scope or treated as a reliable requirement.",
             )
 
-    # 4. Missing or Unclear high-stakes core dimensions (skip review-only & optional dims).
+    # 4. Impact-based high-stakes blockers (skip optional items, vague aesthetic preferences,
+    #    conditional extensions, and already-blocked conflicted items).
     reqs_by_cat: Dict[str, List[RequirementItem]] = {}
     for req in unique_reqs:
         reqs_by_cat.setdefault(req.category, []).append(req)
@@ -224,8 +297,8 @@ def _build_critical_blockers(
         _, applicable = weight_map[dim.key]
         if not applicable:
             continue
-        cat_reqs = reqs_by_cat.get(dim.key, [])
-        if not cat_reqs:
+        mandatory_cat_reqs = [r for r in reqs_by_cat.get(dim.key, []) if not is_optional_requirement(r)]
+        if not mandatory_cat_reqs:
             _add(
                 None,
                 dim.key,
@@ -234,13 +307,33 @@ def _build_critical_blockers(
             )
             continue
 
-        # Avoid duplicating a blocker already created solely by a contradiction.
-        unresolved_non_conflict = [
-            r for r in cat_reqs
-            if not _is_requirement_resolved(r, conflicted_req_ids) and r.id not in conflicted_req_ids
+        has_clear_confirmed = any(
+            _is_requirement_resolved(r, conflicted_req_ids) for r in mandatory_cat_reqs
+        )
+
+        # Filter to genuinely blocking unresolved items (never vague design preferences
+        # or already-covered conflicts/conditional notes).
+        blocking_items = [
+            r for r in mandatory_cat_reqs
+            if not _is_requirement_resolved(r, conflicted_req_ids)
+            and r.id not in conflicted_req_ids
+            and r.id not in blocked_req_ids
+            and not _is_aesthetic_or_low_impact_preference(r)
+            and not _CONDITIONAL_REASON_PATTERN.search(r.verification.flagged_reason or "")
         ]
-        if unresolved_non_conflict:
-            sample = unresolved_non_conflict[0]
+        # If the dimension already has a clear resolved Confirmed anchor, only block on
+        # explicitly Missing gaps or high-impact terms — not secondary partial/stylistic notes.
+        if has_clear_confirmed:
+            blocking_items = [
+                r for r in blocking_items
+                if r.status == "Missing"
+                or _HIGH_IMPACT_TERM_PATTERN.search(
+                    f"{r.description} {' '.join(ev.quote for ev in r.evidence)}"
+                )
+            ]
+
+        if blocking_items:
+            sample = blocking_items[0]
             _add(
                 sample.id,
                 dim.key,
@@ -261,6 +354,8 @@ def _build_risks(
     conflicted_req_ids: Set[str],
 ) -> List[RiskItem]:
     risks: List[RiskItem] = []
+    # Deduplicate risks addressing the same underlying requirement(s)/issue.
+    seen_risk_keys: Set[Tuple[str, str]] = set()
 
     def _add(
         severity: str,
@@ -269,22 +364,66 @@ def _build_risks(
         req_ids: List[str],
         mitigation: str,
     ) -> None:
+        unique_ids = list(dict.fromkeys(req_ids))
+        req_set = frozenset(unique_ids)
+        if req_set:
+            for existing_pos, existing in enumerate(risks):
+                existing_set = frozenset(existing.requirement_ids)
+                if not existing_set:
+                    continue
+                same_issue_span = req_set <= existing_set or existing_set <= req_set
+                compatible_cat = (
+                    existing.category == category
+                    or category == "contradiction"
+                    or existing.category == "contradiction"
+                )
+                if same_issue_span and compatible_cat:
+                    best_sev = (
+                        severity
+                        if _SEVERITY_RANK.get(severity, 3) < _SEVERITY_RANK.get(existing.severity, 3)
+                        else existing.severity
+                    )
+                    merged_desc = (
+                        description
+                        if existing.description.startswith(("Delivery timeline is", "Project budget ceiling"))
+                        and not description.startswith(("Delivery timeline is", "Project budget ceiling"))
+                        else existing.description
+                    )
+                    merged_ids = list(dict.fromkeys(list(existing.requirement_ids) + unique_ids))
+                    risks[existing_pos] = existing.model_copy(
+                        update={
+                            "severity": best_sev,  # type: ignore[arg-type]
+                            "description": merged_desc,
+                            "requirement_ids": merged_ids,
+                        }
+                    )
+                    return
+
+        key = (category, " ".join(description.lower().split())[:100])
+        if key in seen_risk_keys:
+            return
+        seen_risk_keys.add(key)
+
+        pos = len(risks)
         risks.append(
             RiskItem(
-                id=f"RSK-{len(risks) + 1:03d}",
+                id=f"RSK-{pos + 1:03d}",
                 severity=severity,  # type: ignore[arg-type]
                 category=category,
                 description=description,
-                requirement_ids=req_ids,
+                requirement_ids=unique_ids,
                 mitigation=mitigation,
             )
         )
 
     reqs_by_cat: Dict[str, List[RequirementItem]] = {}
     for req in unique_reqs:
-        reqs_by_cat.setdefault(req.category, []).append(req)
+        if not is_optional_requirement(req):
+            reqs_by_cat.setdefault(req.category, []).append(req)
 
     def _unresolved_ids(cat: str) -> List[str]:
+        if cat in weight_map and not weight_map[cat][1]:
+            return []
         return [
             r.id for r in reqs_by_cat.get(cat, [])
             if not _is_requirement_resolved(r, conflicted_req_ids)
@@ -301,22 +440,41 @@ def _build_risks(
             "Confirm explicit in-scope deliverables and list out-of-scope exclusions before kickoff.",
         )
 
-    # Deadline / timeline risk
+    # Deadline / timeline risk (distinguish conditional extensions from hard conflicts).
     time_unres = _unresolved_ids("timeline")
     if time_unres:
-        sev = "Critical" if any(r_id in conflicted_req_ids for r_id in time_unres) else "High"
-        _add(
-            sev,
-            "timeline",
-            "Delivery timeline is missing, vague, or contains conflicting target dates/durations.",
-            time_unres,
-            "Confirm one firm launch deadline and phased milestone schedule in writing.",
+        has_hard_conflict = any(
+            con.resolution_status != "Resolved" and set(con.requirement_ids) & set(time_unres)
+            for con in contradictions
         )
+        has_conditional = any(
+            _CONDITIONAL_REASON_PATTERN.search(
+                next((r.verification.flagged_reason or "" for r in reqs_by_cat.get("timeline", []) if r.id == rid), "")
+            )
+            for rid in time_unres
+        )
+        if has_hard_conflict:
+            sev = "Critical"
+            desc = "Delivery timeline contains genuinely conflicting target dates/durations."
+            mit = "Confirm one firm launch deadline and phased milestone schedule in writing."
+        elif has_conditional:
+            sev = "Medium"
+            desc = "Timeline includes a primary target with a conditional extension requiring clarification."
+            mit = "Confirm the preferred launch target and exact conditions that trigger the extension."
+        else:
+            sev = "High"
+            desc = "Delivery timeline is missing, vague, or requires client confirmation."
+            mit = "Confirm one firm launch deadline and phased milestone schedule in writing."
+        _add(sev, "timeline", desc, time_unres, mit)
 
     # Cost / budget risk
     budget_unres = _unresolved_ids("budget")
     if budget_unres:
-        sev = "Critical" if any(r_id in conflicted_req_ids for r_id in budget_unres) else "High"
+        has_hard_budget_conflict = any(
+            con.resolution_status != "Resolved" and set(con.requirement_ids) & set(budget_unres)
+            for con in contradictions
+        )
+        sev = "Critical" if has_hard_budget_conflict else "High"
         _add(
             sev,
             "budget",
@@ -347,7 +505,7 @@ def _build_risks(
             "Define included revision rounds and change-request approval rules.",
         )
 
-    # Contradiction risks
+    # Contradiction risks (deduplicated against underlying timeline/budget risks when same req_ids).
     for con in contradictions:
         if con.resolution_status != "Resolved":
             _add(
@@ -359,13 +517,24 @@ def _build_risks(
             )
 
     for uncon in unresolved_contradictions:
-        _add(
-            uncon.severity,
-            "contradiction",
-            f"Unresolved conflict candidate ({uncon.id}): {uncon.description}",
-            list(uncon.linked_requirement_ids),
-            "Review conflict candidate with the client to confirm whether statements actually conflict.",
-        )
+        if _is_conditional_unresolved(uncon):
+            # Avoid duplicating a conditional timeline/budget risk already recorded for these IDs.
+            cat = uncon.requirement_categories[0] if uncon.requirement_categories else "timeline"
+            _add(
+                "Medium",
+                cat,
+                f"Conditional extension requiring clarification ({uncon.id}): {uncon.description}",
+                list(uncon.linked_requirement_ids),
+                "Confirm the preferred target and exact conditions under which the extension applies.",
+            )
+        else:
+            _add(
+                uncon.severity,
+                "contradiction",
+                f"Unresolved conflict candidate ({uncon.id}): {uncon.description}",
+                list(uncon.linked_requirement_ids),
+                "Review conflict candidate with the client to confirm whether statements actually conflict.",
+            )
 
     # Unsupported extraction risks
     for diag in unsupported_candidates:
@@ -387,6 +556,8 @@ def _build_unresolved_decisions(
     """Produce PendingDecisionItem list for unresolved requirements without inventing question IDs."""
     items: List[PendingDecisionItem] = []
     for req in unique_reqs:
+        if is_optional_requirement(req):
+            continue
         if req.status == "Confirmed" and req.id not in conflicted_req_ids:
             continue
         pending_status = "Missing" if req.status == "Missing" else "Unclear"
@@ -423,18 +594,22 @@ def assess_scope_detailed(
     unique_dims = _deduplicate_dimensions(applicable_dimensions)
     unique_reqs, duplicate_req_count = _deduplicate_requirements(requirements)
 
-    # Collect IDs of requirements involved in open/unresolved contradictions.
+    # Collect IDs of requirements involved in open hard contradictions (exclude conditional notes).
     conflicted_req_ids: Set[str] = set()
     for con in contradictions:
         if con.resolution_status != "Resolved":
             conflicted_req_ids.update(con.requirement_ids)
     for uncon in unres_cons:
-        conflicted_req_ids.update(uncon.linked_requirement_ids)
+        if not _is_conditional_unresolved(uncon):
+            conflicted_req_ids.update(uncon.linked_requirement_ids)
 
-    # Track categories with full unsupported quote failures (cannot be marked fully resolved).
-    unsupported_cats: Set[str] = {
-        d.category for d in unsup_diags if d.diagnostic_type == "unsupported_quote_candidate"
-    }
+    # Track full unsupported quote diagnostics per dimension so a single Confirmed item
+    # alongside an unsupported claim never yields 100.0%.
+    unsup_count_by_cat: Dict[str, int] = {}
+    for diag in unsup_diags:
+        if diag.diagnostic_type == "unsupported_quote_candidate":
+            unsup_count_by_cat[diag.category] = unsup_count_by_cat.get(diag.category, 0) + 1
+    unsupported_cats: Set[str] = set(unsup_count_by_cat.keys())
 
     reqs_by_cat: Dict[str, List[RequirementItem]] = {}
     for req in unique_reqs:
@@ -449,19 +624,22 @@ def assess_scope_detailed(
     resolved_applicable_weight = 0.0
     resolved_dim_count = 0
     applicable_dim_count = 0
+    optional_item_count = 0
     excluded_optional: List[str] = []
     excluded_review: List[str] = []
 
     for dim in unique_dims:
         weight, applicable = weight_map[dim.key]
-        cat_reqs = reqs_by_cat.get(dim.key, [])
+        all_cat_reqs = reqs_by_cat.get(dim.key, [])
+        mandatory_reqs = [r for r in all_cat_reqs if not is_optional_requirement(r)]
+        optional_item_count += len(all_cat_reqs) - len(mandatory_reqs)
 
         confirmed_count = 0
         unclear_count = 0
         missing_count = 0
         resolved_count = 0
 
-        for req in cat_reqs:
+        for req in mandatory_reqs:
             if req.status == "Confirmed":
                 confirmed_count += 1
             elif req.status == "Unclear":
@@ -472,17 +650,19 @@ def assess_scope_detailed(
             if _is_requirement_resolved(req, conflicted_req_ids):
                 resolved_count += 1
 
-        if not cat_reqs:
+        dim_unsup_count = unsup_count_by_cat.get(dim.key, 0)
+        total_slots = len(mandatory_reqs) + dim_unsup_count
+
+        if total_slots == 0:
             resolved_ratio = 0.0
             dim_score = 0.0
         else:
-            resolved_ratio = resolved_count / len(cat_reqs)
+            # Deterministic partial-dimension scoring:
+            # - Each verified, non-conflicted Confirmed mandatory item contributes 1.0
+            # - Unclear, Missing, conflicted, and unsupported slots contribute 0.0
+            # - Optional items are excluded from the mandatory denominator
+            resolved_ratio = resolved_count / total_slots
             dim_score = round(resolved_ratio * 100.0, 1)
-
-        # If a dimension experienced an unsupported extraction failure and has no resolved item, keep 0.
-        if dim.key in unsupported_cats and resolved_count == 0:
-            resolved_ratio = 0.0
-            dim_score = 0.0
 
         if applicable:
             applicable_dim_count += 1
@@ -556,6 +736,10 @@ def assess_scope_detailed(
     if duplicate_req_count:
         reasoning_parts.append(
             f"{duplicate_req_count} duplicate requirement entry/entries were collapsed to prevent double-counting."
+        )
+    if optional_item_count:
+        reasoning_parts.append(
+            f"{optional_item_count} optional/nice-to-have item(s) were excluded from mandatory readiness scoring."
         )
     if excluded_review:
         reasoning_parts.append(

@@ -10,6 +10,7 @@ verification by EvidenceGuard, Contradiction Checker, and ScopeLens.
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -21,6 +22,9 @@ from app.ai.dimensions import (
     GENERAL_FALLBACK_PROJECT_TYPE,
     build_applicable_dimensions,
     deduplicate_project_types,
+    evaluate_contextual_dimensions,
+    find_cross_category_coverage,
+    normalize_dimension_key,
     normalize_project_type,
 )
 from app.ai.prompts import (
@@ -33,6 +37,7 @@ from app.ai.schemas import (
     CandidateAnalysisResult,
     CandidateClassificationOutput,
     CandidateContradiction,
+    CandidateDimensionAssessment,
     CandidateExtractionOutput,
     CandidateExtractionResult,
     CandidateRequirement,
@@ -284,6 +289,71 @@ def _normalize_components(
     return project_types, is_hybrid, components
 
 
+_COMPOUND_AESTHETIC_PATTERN = re.compile(
+    r"(?P<aesthetic>(?:look|feel|be)\s+(?:modern|clean|sleek|minimal(?:ist)?|attractive|stylish|professional|fresh))\s+and\s+(?P<platform>(?:works?|run|support|be\s+compatible)\s+(?:on\s+)?(?:desktop\s+and\s+mobile|mobile\s+and\s+desktop))",
+    re.IGNORECASE,
+)
+
+
+def _split_compound_atomic_candidates(
+    request_text: str,
+    raw_requirements: Sequence[CandidateRequirement],
+) -> List[CandidateRequirement]:
+    """Deterministically split a clearly compound aesthetic+platform item into atomic candidates.
+
+    Only splits when both sub-phrases exist verbatim inside the original client request,
+    ensuring zero invented text or guessed wording.
+    """
+    expanded: List[CandidateRequirement] = []
+    for req in raw_requirements:
+        if req.status == "Missing" or len(req.supporting_quotes) != 1:
+            expanded.append(req)
+            continue
+
+        source_quote = req.supporting_quotes[0]
+        match = _COMPOUND_AESTHETIC_PATTERN.search(source_quote)
+        if not match:
+            expanded.append(req)
+            continue
+
+        aesthetic_phrase = match.group("aesthetic").strip()
+        platform_phrase = match.group("platform").strip()
+
+        # Verify both sub-phrases actually map into request_text verbatim or whitespace-normalised.
+        aes_loc = _locate_quotes_detailed(request_text, [aesthetic_phrase]).located
+        plat_loc = _locate_quotes_detailed(request_text, [platform_phrase]).located
+        if not aes_loc or not plat_loc:
+            expanded.append(req)
+            continue
+
+        expanded.append(
+            CandidateRequirement(
+                category="constraints",
+                description=f"Visual design should {aesthetic_phrase}.",
+                status="Unclear",
+                supporting_quotes=[aes_loc[0].quote],
+                component_names=list(req.component_names),
+                ambiguity_reason=(
+                    f"Subjective visual phrase '{aesthetic_phrase}' lacks measurable design criteria "
+                    "or reference examples."
+                ),
+                clarification_needed="Share visual references, brand guidelines, or concrete design expectations.",
+            )
+        )
+        expanded.append(
+            CandidateRequirement(
+                category="constraints",
+                description=f"Must {platform_phrase}.",
+                status="Confirmed",
+                supporting_quotes=[plat_loc[0].quote],
+                component_names=list(req.component_names),
+                ambiguity_reason=None,
+                clarification_needed=None,
+            )
+        )
+    return expanded
+
+
 def _normalize_requirements(
     request_text: str,
     applicable_dimensions: Sequence[ApplicableDimension],
@@ -300,20 +370,24 @@ def _normalize_requirements(
     - Unsupported/unquoted Confirmed or Unclear candidates are NOT misclassified as
       Missing; they are recorded in unsupported_candidates diagnostics for review
       and never promoted to confirmed scope.
-    - Preserves any pre-normalization extraction diagnostics (e.g., blank descriptions).
-    - Adds explicit Missing candidate items only for required dimensions that have
-      neither a grounded requirement nor an unsupported extraction diagnostic.
+    - Allows relevant custom project-specific dimensions beyond predefined profiles.
+    - Preserves cross-category partial evidence instead of declaring covered dimensions Missing.
+    - Excludes non-applicable (required=False) dimensions from auto-generated Missing items.
     """
     dim_order: Dict[str, int] = {d.key: i for i, d in enumerate(applicable_dimensions)}
     dim_map: Dict[str, ApplicableDimension] = {d.key: d for d in applicable_dimensions}
     fallback_category = applicable_dimensions[0].key if applicable_dimensions else "scope"
 
+    atomic_requirements = _split_compound_atomic_candidates(request_text, raw_requirements)
+
     normalized_candidates: List[Tuple[int, int, CandidateRequirement]] = []
-    for idx, req in enumerate(raw_requirements):
-        key = req.category.strip()
-        if key not in dim_map:
+    for idx, req in enumerate(atomic_requirements):
+        key = normalize_dimension_key(req.category)
+        if not key:
             key = fallback_category
-            req = req.model_copy(update={"category": key})
+        # Keep custom dimension keys intact if already registered in applicable_dimensions
+        # or valid snake_case beyond predefined profiles.
+        req = req.model_copy(update={"category": key})
         normalized_candidates.append((dim_order.get(key, len(dim_order)), idx, req))
 
     normalized_candidates.sort(key=lambda item: (item[0], item[1]))
@@ -454,25 +528,75 @@ def _normalize_requirements(
         comp_names = [normalize_project_type(name) for name in req.component_names] if req.component_names else []
         staged.append((order_idx, orig_idx, item, comp_names))
 
-    # Add Missing items ONLY for required dimensions with no grounded item AND no extraction diagnostic.
+    # Assign stable temporary references for grounded items so cross-category coverage
+    # can accurately reference covering requirement IDs after final sorting.
+    staged.sort(key=lambda entry: (entry[0], entry[1]))
+    grounded_preview: List[RequirementItem] = []
+    for seq, (_, _, item, _) in enumerate(staged, start=1):
+        grounded_preview.append(item.model_copy(update={"id": f"PREVIEW-{seq:03d}"}))
+
+    # For required dimensions with no direct item and no extraction diagnostic:
+    # - If another grounded requirement already provides partial evidence, emit an Unclear
+    #   partial-coverage item citing those verbatim quotes (never falsely Missing or Confirmed).
+    # - Otherwise emit a Missing item ONLY because dim.required is True.
     for dim in applicable_dimensions:
-        if dim.required and dim.key not in categories_with_activity:
-            missing_item = RequirementItem(
-                id="REQ-TEMP",
-                category=dim.key,
-                description=f"No explicit client requirement stated for {dim.label}.",
-                status="Missing",
-                evidence=[],
-                verification=VerificationFlags(
-                    quote_matched_exactly=False,
-                    semantic_verified=False,
-                    flagged_reason="Dimension absent from client request.",
-                    note=_CANDIDATE_NOTE,
-                ),
-                clarification_needed=f"Clarify client expectations for {dim.label}.",
-                edit_provenance=EditProvenance(source="ai_extracted"),
-            )
-            staged.append((dim_order[dim.key], len(raw_requirements) + dim_order[dim.key], missing_item, []))
+        if not dim.required or dim.key in categories_with_activity:
+            continue
+
+        covering = find_cross_category_coverage(dim.key, grounded_preview)
+        if covering:
+            merged_quotes: List[EvidenceQuote] = []
+            seen_spans: set[Tuple[int, int]] = set()
+            for cov in covering:
+                for ev in cov.evidence:
+                    span = (ev.start_char, ev.end_char)
+                    if span not in seen_spans:
+                        seen_spans.add(span)
+                        merged_quotes.append(ev)
+            if merged_quotes:
+                cov_cats = ", ".join(dict.fromkeys(c.category.replace("_", " ") for c in covering))
+                partial_item = RequirementItem(
+                    id="REQ-TEMP",
+                    category=dim.key,
+                    description=(
+                        f"Partially covered by existing {cov_cats} evidence; "
+                        f"remaining {dim.label} details still require client confirmation."
+                    ),
+                    status="Unclear",
+                    evidence=merged_quotes,
+                    verification=VerificationFlags(
+                        quote_matched_exactly=False,
+                        semantic_verified=False,
+                        flagged_reason=(
+                            f"Cross-category partial coverage from {cov_cats} statement(s); "
+                            "dimension is neither completely absent nor fully confirmed."
+                        ),
+                        note=_CANDIDATE_NOTE,
+                    ),
+                    clarification_needed=(
+                        f"Confirm any remaining unspecified details for {dim.label} beyond what is already stated."
+                    ),
+                    edit_provenance=EditProvenance(source="ai_extracted"),
+                )
+                staged.append((dim_order[dim.key], len(atomic_requirements) + dim_order[dim.key], partial_item, []))
+                continue
+
+        missing_item = RequirementItem(
+            id="REQ-TEMP",
+            category=dim.key,
+            description=f"No explicit client requirement stated for {dim.label}.",
+            status="Missing",
+            evidence=[],
+            verification=VerificationFlags(
+                quote_matched_exactly=False,
+                semantic_verified=False,
+                flagged_reason="Dimension absent from client request.",
+                note=_CANDIDATE_NOTE,
+            ),
+            clarification_needed=f"Clarify client expectations for {dim.label}.",
+            edit_provenance=EditProvenance(source="ai_extracted"),
+        )
+        staged.append((dim_order[dim.key], len(atomic_requirements) + dim_order[dim.key], missing_item, []))
 
     staged.sort(key=lambda entry: (entry[0], entry[1]))
 
@@ -503,6 +627,9 @@ def _link_contradiction_requirements(
     linked: List[str] = []
     for req in requirements:
         if req.status == "Missing" or not req.evidence:
+            continue
+        # Do not link contradictions to synthetic cross-category partial-coverage items.
+        if req.description.startswith("Partially covered by "):
             continue
         if any(_spans_overlap(con_ev, req_ev) for con_ev in conflict_evidence for req_ev in req.evidence):
             if req.id not in linked:
@@ -607,7 +734,12 @@ def classify_project(
 def _parse_extraction_payload(
     raw_text: str,
     applicable_dimensions: Sequence[ApplicableDimension],
-) -> Tuple[List[CandidateRequirement], List[CandidateContradiction], List[UnsupportedCandidateDiagnostic]]:
+) -> Tuple[
+    List[CandidateRequirement],
+    List[CandidateContradiction],
+    List[CandidateDimensionAssessment],
+    List[UnsupportedCandidateDiagnostic],
+]:
     """Parse Gemini extraction JSON strictly per item, isolating blank/invalid candidates.
 
     Never weakens CandidateRequirement validation (min_length=1 remains enforced) and
@@ -617,7 +749,12 @@ def _parse_extraction_payload(
     """
     try:
         strict_output = CandidateExtractionOutput.model_validate_json(raw_text)
-        return strict_output.requirements, strict_output.potential_contradictions, []
+        return (
+            strict_output.requirements,
+            strict_output.potential_contradictions,
+            strict_output.dimension_assessments,
+            [],
+        )
     except ValidationError as strict_exc:
         logger.warning(
             "CandidateExtractionOutput strict validation failed; attempting per-item isolation: %s",
@@ -746,7 +883,22 @@ def _parse_extraction_payload(
                 format_safe_validation_errors(con_exc),
             )
 
-    return valid_requirements, valid_contradictions, diagnostics
+    valid_assessments: List[CandidateDimensionAssessment] = []
+    raw_assessments = payload.get("dimension_assessments")
+    if isinstance(raw_assessments, list):
+        for idx, entry in enumerate(raw_assessments):
+            if not isinstance(entry, dict):
+                continue
+            try:
+                valid_assessments.append(CandidateDimensionAssessment.model_validate(entry))
+            except ValidationError as assess_exc:
+                logger.warning(
+                    "Skipping invalid dimension assessment at dimension_assessments[%d]: %s",
+                    idx,
+                    format_safe_validation_errors(assess_exc),
+                )
+
+    return valid_requirements, valid_contradictions, valid_assessments, diagnostics
 
 
 def extract_requirements_bundle(
@@ -767,6 +919,7 @@ def extract_requirements_bundle(
     # isolating individual blank-description requirement items cleanly.
     raw_requirements: List[CandidateRequirement] = []
     raw_contradictions: List[CandidateContradiction] = []
+    raw_assessments: List[CandidateDimensionAssessment] = []
     parse_diagnostics: List[UnsupportedCandidateDiagnostic] = []
 
     attempt = 0
@@ -777,7 +930,12 @@ def extract_requirements_bundle(
             response_schema=CandidateExtractionOutput,
         )
         try:
-            raw_requirements, raw_contradictions, parse_diagnostics = _parse_extraction_payload(
+            (
+                raw_requirements,
+                raw_contradictions,
+                raw_assessments,
+                parse_diagnostics,
+            ) = _parse_extraction_payload(
                 raw_text,
                 applicable_dimensions,
             )
@@ -792,9 +950,16 @@ def extract_requirements_bundle(
                 continue
             raise
 
-    requirements, unsupported_candidates, req_components = _normalize_requirements(
+    effective_dimensions = evaluate_contextual_dimensions(
         validated_text,
         applicable_dimensions,
+        [r.category for r in raw_requirements],
+        raw_assessments,
+    )
+
+    requirements, unsupported_candidates, req_components = _normalize_requirements(
+        validated_text,
+        effective_dimensions,
         raw_requirements,
         initial_diagnostics=parse_diagnostics,
     )
@@ -835,6 +1000,7 @@ def extract_requirements_bundle(
         potential_contradictions=contradictions,
         unresolved_contradictions=unresolved_contradictions,
         unsupported_candidates=unsupported_candidates,
+        effective_dimensions=effective_dimensions,
         model_name=gemini_client.model_name,
         requirement_components=req_components,
     )
@@ -879,7 +1045,7 @@ def analyze_request_candidates(
         project_types=project_types,
         is_hybrid=is_hybrid,
         components=components,
-        applicable_dimensions=applicable_dimensions,
+        applicable_dimensions=bundle.effective_dimensions or applicable_dimensions,
         requirements=bundle.requirements,
         potential_contradictions=bundle.potential_contradictions,
         unresolved_contradictions=bundle.unresolved_contradictions,

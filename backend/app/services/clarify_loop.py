@@ -101,26 +101,26 @@ _CATEGORY_IMPACT_TEXT: Dict[str, str] = {
 # Phrased neutrally so they never assume unrequested features or invent facts.
 _MISSING_QUESTION_TEMPLATES: Dict[str, str] = {
     "objectives": "What is the main outcome you want this project to achieve for your customers or team?",
-    "scope": "Which specific parts of the work must be included in this first release, and which can wait for later?",
+    "scope": "Which specific pages or features must be included in this first release, and which can wait for later?",
     "features": "Which specific features are essential for the initial launch?",
     "constraints": "Are there any key quality, speed, device, or technical requirements we need to meet?",
     "budget": "What is the firm maximum budget, currency, and are third-party costs (like hosting or payment fees) separate?",
     "timeline": "What is your firm target launch date, and are there any flexible milestones or hard external events?",
-    "responsibilities": "Which tasks will your team handle (for example content, accounts, testing, or setup), and which should our team own?",
+    "responsibilities": "Which tasks will your team handle (such as content, accounts, or testing), and which should the developer handle?",
     "dependencies": "What files, account access, or third-party approvals will your team need to provide, and by when?",
-    "acceptance_criteria": "How will you test and confirm that each deliverable is complete and ready for sign-off?",
+    "acceptance_criteria": "Who will approve the completed project, and what conditions must be met before final delivery?",
     "exclusions": "Are there any related tasks or features that should be clearly marked as out of scope for this project?",
     "revision_limits": "How many rounds of feedback and revisions should be included before additional changes are quoted separately?",
-    "written_scope_confirmation": "Who has authority to give written confirmation of the final scope before work starts?",
+    "written_scope_confirmation": "Who will give final written approval of the scope before work begins?",
     # Website Development
     "content_assets": "Who will provide the text copy, photos, logos, and other media, and when will they be ready?",
     "seo_accessibility": "Are search-engine basics or accessibility standards needed in this release, and if so, which specific items?",
     "hosting_deployment": "Who owns the domain and hosting setup, and who will handle final launch deployment?",
     "responsive_browsers": "Which devices (desktop, tablet, mobile) and web browsers must be supported at launch?",
     # E-Commerce
-    "payment_tax_checkout": "Which payment provider, currencies, tax rules, and refund expectations apply to checkout?",
+    "payment_tax_checkout": "Stripe or payment checkout is mentioned — which currencies, tax rules, receipts, and refund expectations apply?",
     "catalog_inventory": "Roughly how many products and variations are included, and where does the initial product/stock data come from?",
-    "shipping_fulfillment": "Which delivery regions, shipping options, and return rules need to be supported?",
+    "shipping_fulfillment": "Should customers receive products through shipping, local pickup, or both?",
     "legal_compliance": "Which policy pages or regional privacy/payment rules need to be in place before launch (and who will supply the wording)?",
     # Mobile Application
     "target_platforms_os": "Which platforms are required at launch (for example iOS, Android, or both) and any minimum device versions?",
@@ -231,6 +231,85 @@ def _ensure_question_mark(text: str) -> str:
     return cleaned[0].upper() + cleaned[1:]
 
 
+def _build_contextual_question(
+    req: RequirementItem,
+    cat: str,
+    all_requirements: Sequence[RequirementItem],
+) -> Optional[str]:
+    """Generate natural, project-specific questions for common real-world patterns."""
+    quote_text = " ".join(ev.quote for ev in req.evidence)
+    combined = f"{req.description} {quote_text}".lower()
+    all_text = " ".join(
+        f"{r.description} {' '.join(ev.quote for ev in r.evidence)}"
+        for r in all_requirements
+        if r.status != "Missing"
+    ).lower()
+
+    # Conditional timeline extension question (e.g. 3 weeks vs 8 weeks if checkout needs extra work)
+    if cat == "timeline":
+        dur_matches = re.findall(
+            r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(days?|weeks?|months?)\b",
+            combined,
+            re.IGNORECASE,
+        )
+        unique_durs = []
+        for num, unit in dur_matches:
+            token = f"{num.lower()} {unit.lower()}"
+            if token not in unique_durs:
+                unique_durs.append(token)
+        if len(unique_durs) >= 2 and any(
+            k in combined for k in ("if ", "though ", "depending", "extra work", "extension", "flexible", "okay if")
+        ):
+            topic = "checkout" if "checkout" in combined else "the project"
+            if topic == "checkout":
+                return _ensure_question_mark(
+                    f"What checkout requirements would justify extending the timeline from {unique_durs[0]} to {unique_durs[1]}"
+                )
+            return _ensure_question_mark(
+                f"What conditions would justify extending the timeline from {unique_durs[0]} to {unique_durs[1]}"
+            )
+
+    # Role-based access tailored to inventory/sales dashboards
+    if cat == "role_based_access" and ("stock" in all_text or "inventory" in all_text or "sales" in all_text):
+        return "Who should be allowed to update inventory and view sales information?"
+
+    # Physical fulfilment question tailored to delivery/pickup
+    if cat == "shipping_fulfillment":
+        return "Should customers receive products through shipping, local pickup, or both?"
+
+    # Metrics tailored to dashboards mentioning sales or revenue
+    if cat == "metrics_kpis":
+        if "sales" in all_text:
+            return "Besides monthly sales totals, which other sales figures or date filters should appear on the dashboard?"
+        if "revenue" in all_text or "churn" in all_text:
+            return "How should each metric (such as churn rate or revenue) be calculated, and over what date range?"
+        return "Which key numbers and date filters should appear on the dashboard?"
+
+    # Payment follow-up when a gateway is already stated
+    if cat == "payment_tax_checkout" and any(p in all_text for p in ("stripe", "paypal", "checkout")):
+        provider = "Stripe" if "stripe" in all_text else "PayPal" if "paypal" in all_text else "your payment provider"
+        return f"For {provider} checkout, which currencies, tax rules, receipts, and refund options should be supported?"
+
+    # Approval / acceptance tailored to website/app/storefront
+    if cat == "acceptance_criteria":
+        noun = (
+            "storefront" if "storefront" in all_text
+            else "website" if "website" in all_text
+            else "dashboard" if "dashboard" in all_text
+            else "app" if "app" in all_text
+            else "project"
+        )
+        return f"Who will approve the completed {noun}, and what conditions must be met before final delivery?"
+
+    # Approximate / flexible budget follow-up preserving the stated estimate
+    if cat == "budget" and any(k in combined for k in ("roughly", "approx", "around", "flexible", "estimate")):
+        money = re.search(r"([\$€£₹]\s*\d[\d,]*(?:\.\d+)?[kKmM]?)", f"{quote_text} {req.description}")
+        if money:
+            return f"Your estimate is roughly {money.group(1)}—what is the firm maximum budget, currency, and are third-party fees separate?"
+
+    return None
+
+
 def _clarification_to_question(raw_note: str, category: str) -> str:
     """Convert an imperative clarification_needed note into a polite client question."""
     cleaned = _plain_language(raw_note)
@@ -240,7 +319,22 @@ def _clarification_to_question(raw_note: str, category: str) -> str:
             f"Could you clarify the expected details for {_humanize_category(category)}?",
         )
 
+    lowered_clean = cleaned.lower()
+    # Replace generic awkward templates with natural project-specific phrasing.
+    if (
+        lowered_clean.startswith("clarify client expectations for")
+        or lowered_clean.startswith("confirm any remaining unspecified details for")
+        or lowered_clean.startswith("please clarify client expectations for")
+    ):
+        return _MISSING_QUESTION_TEMPLATES.get(
+            category,
+            f"What details should we confirm for {_humanize_category(category)}?",
+        )
+
     if cleaned.endswith("?"):
+        # Guard against awkward double phrases like "Which specific details apply for which exact..."
+        if "apply for which" in lowered_clean:
+            return _MISSING_QUESTION_TEMPLATES.get(category, cleaned)
         return cleaned[0].upper() + cleaned[1:]
 
     stripped = cleaned.rstrip(".")
@@ -250,7 +344,7 @@ def _clarification_to_question(raw_note: str, category: str) -> str:
     prefixes: Tuple[Tuple[str, str], ...] = (
         ("confirm ", "Can you confirm "),
         ("clarify ", "Can you clarify "),
-        ("specify ", "Which specific details apply for "),
+        ("specify ", "What "),
         ("define ", "How should we define "),
         ("agree on ", "What should we agree on for "),
         ("agree who ", "Who "),
@@ -268,7 +362,8 @@ def _clarification_to_question(raw_note: str, category: str) -> str:
             rest = stripped[len(prefix) :].strip()
             if rest.lower().startswith("the "):
                 rest = rest[0].lower() + rest[1:]
-            # Avoid awkward double-wording like "Who will provide written approval from..."
+            if prefix == "specify " and rest.lower().startswith(("which ", "what ", "who ", "how ")):
+                return _ensure_question_mark(rest)
             if prefix == "obtain ":
                 return _ensure_question_mark(f"Who can provide {rest}")
             if prefix == "agree who ":
@@ -563,18 +658,30 @@ def generate_questions(
             continue
         uid = str(_extract_attr(unresolved, "id", "UCON"))
         desc = str(_extract_attr(unresolved, "description", "") or "")
+        reason_raw = str(_extract_attr(unresolved, "reason", "") or "")
         severity = _extract_attr(unresolved, "severity", "Medium")
         cats = list(_extract_attr(unresolved, "requirement_categories", []) or [])
         linked_ids = [rid for rid in (_extract_attr(unresolved, "linked_requirement_ids", []) or []) if rid in req_map]
         category = _normalize_category(cats[0]) if cats else _infer_category_from_text(desc, req_map, linked_ids)
-        priority = _severity_to_priority(severity if severity in _PRIORITY_RANK else "Medium", category)
-        question_text = _format_conflict_question(desc, category)
+        is_conditional = any(
+            k in reason_raw.lower() for k in ("conditional alternative", "conditional extension", "flexible preference")
+        )
+        priority = "High" if is_conditional and category in ("timeline", "budget") else _severity_to_priority(severity if severity in _PRIORITY_RANK else "Medium", category)
+        if is_conditional and linked_ids:
+            linked_req = req_map[linked_ids[0]]
+            question_text = _build_contextual_question(linked_req, category, requirements) or (
+                f"What conditions would justify extending the {category} beyond your initial target?"
+            )
+            reason_line = f"Clarifies conditional extension ({uid}) impacting {_impact_phrase(category)}"
+        else:
+            question_text = _format_conflict_question(desc, category)
+            reason_line = f"Clarifies potential conflict {uid} impacting {_impact_phrase(category)}"
         candidates.append(
             _CandidateQuestion(
                 priority=priority,
                 category=category,
                 question=question_text,
-                reason_parts=[f"Clarifies potential conflict {uid} impacting {_impact_phrase(category)}"],
+                reason_parts=[reason_line],
                 requirement_ids=set(linked_ids),
                 source_rank=0,
                 tokens=_tokenize(question_text + " " + desc),
@@ -632,24 +739,27 @@ def generate_questions(
         priority = _priority_for_requirement(req)
         source_rank = 3 if req.status == "Unclear" else 4
 
-        if req.clarification_needed and req.clarification_needed.strip():
+        contextual = _build_contextual_question(req, cat, requirements)
+        if contextual:
+            question_text = contextual
+        elif req.clarification_needed and req.clarification_needed.strip():
             question_text = _clarification_to_question(req.clarification_needed, cat)
         elif req.status == "Unclear":
             desc = _plain_language(req.description).rstrip(".")
-            if desc:
+            if desc and not desc.lower().startswith("partially covered by "):
                 short = desc[0].lower() + desc[1:] if len(desc) > 1 else desc
                 question_text = _ensure_question_mark(
-                    f"Could you clarify what you need for {_humanize_category(cat)} ({short})"
+                    f"Could you clarify what you expect for {_humanize_category(cat)} regarding: {short}"
                 )
             else:
                 question_text = _MISSING_QUESTION_TEMPLATES.get(
                     cat,
-                    f"Could you clarify your exact expectations for {_humanize_category(cat)}?",
+                    f"What specific details should we confirm for {_humanize_category(cat)}?",
                 )
         else:
             question_text = _MISSING_QUESTION_TEMPLATES.get(
                 cat,
-                f"Could you clarify your expectations for {_humanize_category(cat)}?",
+                f"What specific details should we confirm for {_humanize_category(cat)}?",
             )
 
         status_label = "Unclear detail" if req.status == "Unclear" else "Missing decision"

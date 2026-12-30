@@ -7,6 +7,8 @@ export {
   BRIEF_SECTION_ORDER,
   UNRESOLVED_TEXT,
   buildWrittenScopeConfirmationDraft,
+  cleanClientReason,
+  deriveProjectTitle,
   formatBriefSectionText,
   formatCompleteBriefText,
   formatDeliverablesChecklistText,
@@ -14,8 +16,11 @@ export {
   formatQuestionText,
   formatQuestionsListText,
   formatScopeConfirmationText,
+  getDisplayMissingExplanation,
+  getPartialContextForSection,
   getSectionLabel,
   isManuallyEdited,
+  stripInternalIds,
 } from "./briefFormatters.js";
 
 export {

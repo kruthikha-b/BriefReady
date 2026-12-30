@@ -264,10 +264,56 @@ export default function HomePage() {
     });
   }
 
-  function handleExportPdf() {
+  function handleUpdateDeliverable(deliverableId, updates) {
+    const now = new Date().toISOString();
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      const target = prev.confirmed_deliverables.find((d) => d.id === deliverableId);
+      if (!target) return prev;
+      const updated = prev.confirmed_deliverables.map((item) =>
+        item.id === deliverableId
+          ? {
+              ...item,
+              title: updates.title ?? item.title,
+              description: updates.description ?? item.description,
+              edit_provenance: {
+                source: "manual_edit",
+                edited_at: now,
+                edited_by: "reviewer",
+                previous_value: target.title,
+                note: "Edited deliverable item in checklist.",
+              },
+            }
+          : item
+      );
+      const newHistory = [...prev.provenance.edit_history];
+      newHistory.push({
+        edit_id: nextEditId(newHistory),
+        target_path: `confirmed_deliverables.${deliverableId}`,
+        previous_value: target.title,
+        new_value: updates.title ?? target.title,
+        edited_by: "reviewer",
+        edited_at: now,
+        reason: "Edited deliverable item.",
+      });
+      return {
+        ...prev,
+        confirmed_deliverables: updated,
+        provenance: {
+          ...prev.provenance,
+          manual_edits_present: true,
+          last_edited_at: now,
+          edit_history: newHistory,
+        },
+      };
+    });
+  }
+
+  function handleExportPdf(mode = "client") {
     if (!analysis) {
       throw new Error("No analysis is loaded to export.");
     }
+    const safeMode = mode === "detailed" ? "detailed" : "client";
     const trimmedLabel = clientLabel.trim();
     const filename = buildPdfFilename(
       trimmedLabel && !analysis.metadata?.client_label
@@ -278,9 +324,15 @@ export default function HomePage() {
               client_label: trimmedLabel,
             },
           }
-        : analysis
+        : analysis,
+      "briefready-brief",
+      safeMode
     );
-    return exportBriefToPdf(analysis, { filename });
+    return exportBriefToPdf(analysis, {
+      filename,
+      mode: safeMode,
+      clientLabel: trimmedLabel,
+    });
   }
 
   function handleNewRequest() {
@@ -289,7 +341,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#F7F8FB] text-[#101830]">
       <AppHeader
         view={view}
         dataSource={dataSource}
@@ -330,6 +382,7 @@ export default function HomePage() {
           onUpdateQuestion={handleUpdateQuestion}
           onUpdateBriefSection={handleUpdateBriefSection}
           onToggleDeliverable={handleToggleDeliverable}
+          onUpdateDeliverable={handleUpdateDeliverable}
           onCopy={undefined}
           onExportPdf={handleExportPdf}
         />

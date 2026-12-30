@@ -106,11 +106,34 @@ class CandidateContradiction(BaseModel):
     )
 
 
+class CandidateDimensionAssessment(BaseModel):
+    """Contextual applicability assessment for a predefined or custom dimension."""
+
+    key: str = Field(..., min_length=1, description="Dimension key (snake_case).")
+    label: Optional[str] = Field(default=None, description="Human-readable label for custom dimensions.")
+    applicable: bool = Field(
+        ...,
+        description="True only when this dimension is genuinely relevant to the specific client request.",
+    )
+    required: bool = Field(
+        default=True,
+        description="True when unresolved decisions in this dimension should be tracked and scored.",
+    )
+    reason: str = Field(
+        default="",
+        description="Brief request-specific rationale explaining why this dimension applies or does not apply.",
+    )
+
+
 class CandidateExtractionOutput(BaseModel):
     """Structured JSON output expected from Gemini during requirement extraction."""
 
     requirements: List[CandidateRequirement] = Field(default_factory=list)
     potential_contradictions: List[CandidateContradiction] = Field(default_factory=list)
+    dimension_assessments: List[CandidateDimensionAssessment] = Field(
+        default_factory=list,
+        description="Optional contextual applicability assessments for guideline or custom dimensions.",
+    )
 
 
 class UnsupportedCandidateDiagnostic(BaseModel):
@@ -166,6 +189,10 @@ class CandidateExtractionResult(BaseModel):
     unsupported_candidates: List[UnsupportedCandidateDiagnostic] = Field(
         default_factory=list,
         description="AI candidates rejected or trimmed due to missing/unmatched verbatim quotes (not Missing decisions).",
+    )
+    effective_dimensions: List[ApplicableDimension] = Field(
+        default_factory=list,
+        description="Contextually refined guideline and custom dimensions for downstream scoring.",
     )
     model_name: str
     requirement_components: dict[str, List[str]] = Field(

@@ -250,7 +250,8 @@ def test_full_pipeline_orchestration_with_test_doubles_for_sulakshana_stubs() ->
 
     # ScopeLens excluded conflicting timeline & missing budget from resolved weight.
     # features (2.0) / (features 2.0 + timeline 1.5 + budget 1.5) = 40.0%
-    assert data.readiness.score == 40.0
+    # features (w=2.0) has 1 Confirmed + 1 unsupported diagnostic (DIAG-001) -> 50% (1.0/5.0 = 20.0%)
+    assert data.readiness.score == 20.0
     assert data.readiness.reasoning
     assert len(data.critical_blockers) >= 2
 
@@ -290,9 +291,9 @@ def test_integrated_pipeline_runs_real_clarify_loop_and_brief_builder() -> None:
     assert req_by_id["REQ-003"].status == "Unclear"
 
     # ScopeLens computed a real readiness assessment and blockers independently.
-    # features (2.0) / (features 2.0 + timeline 1.5 + budget 1.5) = 40.0%
-    assert data.readiness.score == 40.0
-    assert data.readiness.level == "Needs Clarification"
+    # features (w=2.0) has 1 Confirmed + 1 unsupported diagnostic (DIAG-001) -> 50% (1.0/5.0 = 20.0%)
+    assert data.readiness.score == 20.0
+    assert data.readiness.level == "Not Ready"
     assert data.readiness.reasoning
     assert len(data.critical_blockers) >= 2
 
