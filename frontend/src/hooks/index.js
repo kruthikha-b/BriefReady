@@ -1,6 +1,10 @@
 /**
- * Shared React state hooks placeholder (Owner: Sulakshana).
- * Planned hooks: useBriefState (editing & manual-edit provenance), useAnalysis.
+ * Shared React state hooks (Owner: Sulakshana).
  */
 
-export {};
+export { useAnalysis } from "./useAnalysis.js";
+export {
+  briefStateReducer,
+  createInitialBriefState,
+  useBriefState,
+} from "./useBriefState.js";
